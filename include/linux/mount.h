@@ -68,6 +68,11 @@ struct vfsmount {
 	struct super_block *mnt_sb;	/* pointer to superblock */
 	int mnt_flags;
 	void *data;
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+	u64 android_kabi_reserved1;
+	u64 android_kabi_reserved2;
+	u64 susfs_mnt_id_backup;
+#endif
 };
 
 struct file; /* forward dec */

@@ -13,7 +13,7 @@ sctp-y := sm_statetable.o sm_statefuns.o sm_sideeffect.o \
 	  tsnmap.o bind_addr.o socket.o primitive.o \
 	  output.o input.o ssnmap.o auth.o offload.o \
 
-stcp-$(CONFIG_DEBUG_KERNEL) += debug.o
+sctp-$(CONFIG_DEBUG_KERNEL) += debug.o
 
 sctp_probe-y := probe.o
 

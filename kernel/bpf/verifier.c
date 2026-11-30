@@ -11654,6 +11654,23 @@ static int fixup_call_args(struct bpf_verifier_env *env)
  *
  * this function is called after eBPF program passed verification
  */
+bool bpf_jit_blinding_enabled(struct bpf_prog *prog)
+{
+#ifndef CONFIG_BPF_JIT
+	return false;
+#else
+	if (!bpf_jit_is_ebpf())
+		return false;
+	if (!prog->jit_requested)
+		return false;
+	if (!bpf_jit_harden)
+		return false;
+	if (bpf_jit_harden == 1 && capable(CAP_SYS_ADMIN))
+		return false;
+	return true;
+#endif
+}
+
 static int fixup_bpf_calls(struct bpf_verifier_env *env)
 {
 	struct bpf_prog *prog = env->prog;

@@ -105,6 +105,43 @@ static bool rcu_lock_break(struct task_struct *g, struct task_struct *t)
 	return can_cont;
 }
 
+static void check_hung_task(struct task_struct *t, unsigned long timeout)
+{
+	unsigned long switch_count = t->nvcsw + t->nivcsw;
+
+	if (unlikely(t->flags & (PF_FROZEN | PF_FREEZER_SKIP)))
+		return;
+
+	if (unlikely(!switch_count))
+		return;
+
+	if (switch_count != t->last_switch_count) {
+		t->last_switch_count = switch_count;
+		return;
+	}
+
+	trace_sched_process_hang(t);
+
+	if (!sysctl_hung_task_warnings && !sysctl_hung_task_panic)
+		return;
+
+	if (sysctl_hung_task_warnings) {
+		pr_err("INFO: task %s:%d blocked for more than %ld seconds.\n",
+		       t->comm, t->pid, timeout);
+		pr_err("      %s %s\n",
+		       print_tainted(), init_utsname()->release);
+		pr_err("\"echo 0 > /proc/sys/kernel/hung_task_timeout_secs\""
+		       " disables this message.\n");
+		sched_show_task(t);
+		debug_show_held_locks(t);
+	}
+
+	sysctl_hung_task_warnings--;
+
+	if (sysctl_hung_task_panic)
+		panic("hung_task: blocked tasks");
+}
+
 /*
  * Check whether a TASK_UNINTERRUPTIBLE does not get woken up for
  * a really long time (120 seconds). If that happens, print out

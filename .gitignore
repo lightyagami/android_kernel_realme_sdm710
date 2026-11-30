@@ -123,3 +123,9 @@ kernel/configs/android-*.cfg
 #Ignoring Android.bp link file
 #
 Android.bp
+
+# Local kernel build outputs and flashable packages
+/out-proton*/
+/out-rmx1921/
+/RMX1921-*.zip
+/BakaSU-*-RMX1921-*.zip
