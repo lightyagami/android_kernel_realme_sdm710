@@ -218,4 +218,15 @@ source "drivers/nfc/pn553-i2c/Kconfig"
 source "drivers/nfc/p73-spi/Kconfig"
 #endif /*OPLUS_NFC_BRINGUP*/
 source "drivers/kernelsu/Kconfig"
+
+config KSU_SUSFS_PRIORITY_UID_FILTER
+    bool "Enable filtering ioprio_set/get and setpriority/getpriority for selected uids"
+    depends on KSU_SUSFS
+    default y
+    help
+        - Allow blocking a uid >= 10000 from reading or changing the IO priority or nice
+          value of another filtered app uid via ioprio_set(2)/ioprio_get(2) and
+          setpriority(2)/getpriority(2).
+        - Effective only when the caller uid is >= 10000 and the target uid is on the
+          priority_uid_filter list set from userspace.
 endmenu
