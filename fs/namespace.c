@@ -69,8 +69,8 @@ static DEFINE_IDA(mnt_group_ida);
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 static DEFINE_IDA(susfs_mnt_id_ida);
 static DEFINE_IDA(susfs_mnt_group_ida);
-static int susfs_mnt_id_start;
-static int susfs_mnt_group_start = 1;
+static int susfs_mnt_id_start = DEFAULT_SUS_MNT_ID;
+static int susfs_mnt_group_start = DEFAULT_SUS_MNT_GROUP_ID;
 #endif
 static DEFINE_SPINLOCK(mnt_id_lock);
 static int mnt_id_start = 0;
@@ -1268,7 +1268,7 @@ bypass_orig_flow:
 
 	// Make all our sus mounts to be cloned private, so that propagation won't happen when they are being umounted,
 	// and let try_umount() to decide what to umount for matched process.
-	if (unlikely(mnt->mnt.mnt_root->d_inode->i_state & 33554432)) {
+	if (unlikely(mnt->mnt_id >= DEFAULT_SUS_MNT_ID)) {
 		flag &= (~CL_SLAVE | ~CL_SHARED_TO_SLAVE | ~CL_MAKE_SHARED | CL_PRIVATE);
 	}
 #endif
@@ -3295,7 +3295,7 @@ struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,
 	if (likely(current->android_kabi_reserved1 & 1)) {
 		first_entry_mnt_id = list_first_entry(&new_ns->list, struct mount, mnt_list)->mnt_id;
 		list_for_each_entry(q, &new_ns->list, mnt_list) {
-			if (unlikely(q->mnt.mnt_root->d_inode->i_state & 33554432))
+			if (unlikely(q->mnt_id >= DEFAULT_SUS_MNT_ID))
 				continue;
 			q->mnt.android_kabi_reserved1 = first_entry_mnt_id++;
 			if (q->mnt_master) {

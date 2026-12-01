@@ -14,9 +14,20 @@
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 #include <linux/susfs_def.h>
 #endif
-
 #include "pnode.h"
 #include "internal.h"
+
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+extern struct static_key_false susfs_is_hide_sus_mnts_for_non_su_procs_enabled;
+extern bool susfs_is_current_ksu_domain(void);
+
+static inline bool susfs_should_hide_mnt(struct mount *r)
+{
+	return r->mnt_id >= DEFAULT_SUS_MNT_ID &&
+	       static_branch_unlikely(&susfs_is_hide_sus_mnts_for_non_su_procs_enabled) &&
+	       !susfs_is_current_ksu_domain();
+}
+#endif
 
 static unsigned mounts_poll(struct file *file, poll_table *wait)
 {
@@ -103,7 +114,7 @@ static int show_vfsmnt(struct seq_file *m, struct vfsmount *mnt)
 	int err;
 
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-	if (unlikely(r->mnt.mnt_root->d_inode->i_state & 33554432))
+	if (unlikely(susfs_should_hide_mnt(r)))
 		return 0;
 #endif
 
@@ -144,7 +155,7 @@ static int show_mountinfo(struct seq_file *m, struct vfsmount *mnt)
 	int err;
 
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-	if (unlikely(r->mnt.mnt_root->d_inode->i_state & 33554432))
+	if (unlikely(susfs_should_hide_mnt(r)))
 		return 0;
 	if (likely(r->mnt.android_kabi_reserved1)) { // if it has fake_mnt_id, then its mnt_id and parent_mnt_id must be spoofed
 		seq_printf(m, "%i %i %u:%u ", r->mnt.android_kabi_reserved1, r->mnt_parent->mnt.android_kabi_reserved1,
@@ -232,7 +243,7 @@ static int show_vfsstat(struct seq_file *m, struct vfsmount *mnt)
 	int err;
 
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-	if (unlikely(r->mnt.mnt_root->d_inode->i_state & 33554432))
+	if (unlikely(susfs_should_hide_mnt(r)))
 		return 0;
 #endif
 
