@@ -2,7 +2,12 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-CLANG_DIR="${CLANG_DIR:-/tmp/ksu-proton-clang}"
+if [[ -z "${CLANG_DIR:-}" ]]; then
+	CLANG_DIR="$ROOT_DIR/.toolchains/proton-clang"
+	if [[ ! -d "$CLANG_DIR" && -x /tmp/ksu-proton-clang/bin/clang-13 ]]; then
+		CLANG_DIR=/tmp/ksu-proton-clang
+	fi
+fi
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/out-proton-susfs-v420}"
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN)}"
 HOSTCC="${HOSTCC:-gcc}"
@@ -26,6 +31,8 @@ for tool in "$CC" "$LD" "${CROSS_COMPILE}ar" "$ROOT_DIR/scripts/config"; do
 	if [[ ! -x "$tool" ]]; then
 		echo "Required build tool not found or not executable: $tool" >&2
 		echo "Set CLANG_DIR to the directory containing the Clang 13 toolchain." >&2
+		echo "To install Proton Clang from the repository root, run:" >&2
+		echo "  git clone --depth=1 https://github.com/kdrag0n/proton-clang.git .toolchains/proton-clang" >&2
 		exit 1
 	fi
 done
@@ -96,29 +103,29 @@ IMAGE="$OUT_DIR/arch/arm64/boot/Image.gz-dtb"
 echo "Built: $IMAGE"
 sha256sum "$IMAGE"
 
-DEFAULT_TEMPLATE="$ROOT_DIR/BakaSU-v4.2.0-rc3-RMX1921-4.9.337.zip"
-TEMPLATE="${ANYKERNEL_TEMPLATE:-$DEFAULT_TEMPLATE}"
-if [[ -f "$TEMPLATE" ]]; then
-	PACKAGE="$ROOT_DIR/RMX1921-sdm670-perf-BakaSU-v4.2.0-rc3-SuSFS-v2.4.0-inline-SUS_PATH-SUS_MOUNT.zip"
-	if ! unzip -Z -1 "$TEMPLATE" | grep -Fxq 'Image.gz-dtb'; then
-		echo "AnyKernel template does not contain a root-level Image.gz-dtb: $TEMPLATE" >&2
-		exit 1
+TEMPLATE="${ANYKERNEL_TEMPLATE:-$ROOT_DIR/AnyKernel3}"
+if [[ -d "$TEMPLATE" || -f "$TEMPLATE" ]]; then
+	PACKAGE="$ROOT_DIR/RMX1921-BakaSU.zip"
+	PACKAGE_DIR="$(mktemp -d "$ROOT_DIR/.rmx1921-package.XXXXXX")"
+	trap 'rm -rf -- "$PACKAGE_DIR"' EXIT
+	ARCHIVE="$PACKAGE_DIR/kernel.zip"
+	if [[ -d "$TEMPLATE" ]]; then
+		(
+			cd "$TEMPLATE"
+			test -f anykernel.sh && test -f META-INF/com/google/android/update-binary || {
+				echo "Incomplete AnyKernel template: $TEMPLATE" >&2
+				exit 1
+			}
+			zip -qry "$ARCHIVE" . -x '.git' '.git/*' '.github/*' 'README.md' '*/placeholder' 'Image.gz-dtb'
+		)
+	else
+		cp "$TEMPLATE" "$ARCHIVE"
 	fi
-
-	cp -p "$TEMPLATE" "$PACKAGE"
-	(
-		cd "$(dirname -- "$IMAGE")"
-		zip -q -j "$PACKAGE" Image.gz-dtb
-	)
-	unzip -tq "$PACKAGE"
-
-	EXPECTED="$(sha256sum "$IMAGE" | cut -d' ' -f1)"
-	ACTUAL="$(unzip -p "$PACKAGE" Image.gz-dtb | sha256sum | cut -d' ' -f1)"
-	if [[ "$EXPECTED" != "$ACTUAL" ]]; then
-		echo "Packaged image hash does not match the build output." >&2
-		exit 1
-	fi
+	zip -q -j "$ARCHIVE" "$IMAGE"
+	unzip -tq "$ARCHIVE"
+	unzip -p "$ARCHIVE" Image.gz-dtb | cmp - "$IMAGE"
+	mv -f "$ARCHIVE" "$PACKAGE"
 	echo "Packaged: $PACKAGE"
 else
-	echo "No AnyKernel template found; set ANYKERNEL_TEMPLATE to package a ZIP."
+	echo "No AnyKernel template found at $TEMPLATE; set ANYKERNEL_TEMPLATE to a folder or ZIP."
 fi

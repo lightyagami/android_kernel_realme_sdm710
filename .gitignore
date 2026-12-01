@@ -126,6 +126,8 @@ Android.bp
 
 # Local kernel build outputs and flashable packages
 /out-proton*/
+/.toolchains/
+/AnyKernel3/
 /out-rmx1921/
 /RMX1921-*.zip
 /BakaSU-*-RMX1921-*.zip
