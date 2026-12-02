@@ -3867,7 +3867,7 @@ struct file *do_filp_open(int dfd, struct filename *pathname,
 #ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
 	if (!IS_ERR(filp) && SUSFS_IS_INODE_OPEN_REDIRECT(filp->f_inode)) {
 		fake_pathname = susfs_open_redirect_spoof_do_sys_openat(filp->f_inode);
-		if (!IS_ERR(fake_pathname)) {
+		if (!IS_ERR_OR_NULL(fake_pathname)) {
 			restore_nameidata();
 			filp_close(filp, NULL);
 			// no need to do `putname(pathname);` here as it will be done by calling process
