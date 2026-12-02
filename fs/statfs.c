@@ -272,6 +272,7 @@ int vfs_ustat(dev_t dev, struct kstatfs *sbuf)
 
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 	if (unlikely(s->s_root->d_inode->i_state & INODE_STATE_SUS_MOUNT)) {
+		drop_super(s);
 		return -EINVAL;
 	}
 #endif

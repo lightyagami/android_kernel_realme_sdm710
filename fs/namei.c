@@ -2510,6 +2510,7 @@ static int filename_lookup(int dfd, struct filename *name, unsigned flags,
 	restore_nameidata();
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 	if (!retval && path->dentry->d_inode && path->dentry->d_inode && path->dentry->d_inode->i_mapping && susfs_is_inode_sus_path(path->dentry->d_inode)) {
+		path_put(path);
 		putname(name);
 		return -ENOENT;
 	}
