@@ -114,9 +114,10 @@ int fscrypt_select_encryption_impl(struct fscrypt_info *ci,
 	if (crypto_mode == BLK_ENCRYPTION_MODE_INVALID)
 		return 0;
 
-	/* The filesystem must be mounted with -o inlinecrypt */
-	if (!sb->s_cop->inline_crypt_enabled ||
-	    !sb->s_cop->inline_crypt_enabled(sb))
+	/* The filesystem must be mounted with -o inlinecrypt, unless legacy ICE mode is used */
+	if (fscrypt_policy_contents_mode(&ci->ci_policy) != FSCRYPT_MODE_PRIVATE &&
+	    (!sb->s_cop->inline_crypt_enabled ||
+	     !sb->s_cop->inline_crypt_enabled(sb)))
 		return 0;
 
 	/*
@@ -157,8 +158,12 @@ int fscrypt_select_encryption_impl(struct fscrypt_info *ci,
 							   crypto_mode,
 							   dun_bytes,
 							   sb->s_blocksize,
-							   is_hw_wrapped_key))
+							   is_hw_wrapped_key)) {
+			pr_err_once("ICE_DBG: ksm=%p mode=%d dun=%u bsz=%u unsupported\n",
+				    devs[i]->ksm, crypto_mode, dun_bytes,
+				    sb->s_blocksize);
 			goto out_free_devs;
+		}
 	}
 
 	ci->ci_inlinecrypt = true;

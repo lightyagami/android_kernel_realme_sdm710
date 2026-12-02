@@ -291,9 +291,23 @@ int ufshcd_crypto_qti_init_crypto(struct ufs_hba *hba,
 					__func__, err);
 		return err;
 	}
+	pr_err("ICE_DBG: ccap=0x%x ksm=%p\n",
+	       le32_to_cpu(hba->crypto_capabilities.reg_val), hba->ksm);
+
+#if IS_ENABLED(CONFIG_CRYPTO_DEV_QCOM_ICE)
+	err = qcom_ice_setup_ice_hw("ufs", true);
+	if (err) {
+		if (err != -EPROBE_DEFER)
+			pr_err("%s: Error setting up ICE HW, err %d\n",
+				__func__, err);
+		return err;
+	}
+	pr_err("ICE_DBG: qcom_ice_setup_ice_hw ok\n");
+#endif
 
 	err = crypto_qti_init_crypto(hba->dev,
 			mmio_base, (void **)&hba->crypto_vops->priv);
+	pr_err("ICE_DBG: crypto_qti_init_crypto err=%d\n", err);
 	if (err) {
 		pr_err("%s: Error initiating crypto, err %d\n",
 					__func__, err);

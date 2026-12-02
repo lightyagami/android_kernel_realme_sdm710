@@ -349,8 +349,10 @@ static int setup_v1_file_key_derived(struct fscrypt_info *ci,
 		memcpy(key_new.bytes, raw_master_key, ci->ci_mode->keysize);
 #endif
 
-		for (i = 0; i < ARRAY_SIZE(key_new.words); i++)
-			__cpu_to_be32s(&key_new.words[i]);
+		if (!IS_ENABLED(CONFIG_QTI_CRYPTO_LEGACY_TZ)) {
+			for (i = 0; i < ARRAY_SIZE(key_new.words); i++)
+				__cpu_to_be32s(&key_new.words[i]);
+		}
 
 		err = setup_v1_file_key_direct(ci, key_new.bytes);
 

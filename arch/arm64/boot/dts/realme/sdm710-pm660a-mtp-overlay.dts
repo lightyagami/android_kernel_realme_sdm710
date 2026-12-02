@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Realme XT (RMX1921 / prj 19651) DT overlay */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/clock/qcom,gcc-sdm845.h>
+#include <dt-bindings/clock/qcom,camcc-sdm845.h>
+#include <dt-bindings/clock/qcom,dispcc-sdm845.h>
+#include <dt-bindings/clock/qcom,rpmh.h>
+
+#include "sdm710-mtp.dtsi"
+#include "../qcom/sdm670-audio-overlay.dtsi"
+#include "dsi-panel_rm19651samsung_ams641rw01_1080_2340.dtsi"
+
+/* PM660A AMOLED configuration */
+&pm660l_wled {
+	status = "disabled";
+};
+
+&pm660l_lcdb {
+	status = "disabled";
+};
+
+&pm660a_oledb {
+	status = "okay";
+};
+
+&pm660a_labibb {
+	status = "okay";
+};
+
+/* RMX1921 Samsung AMS641RW01 AMOLED panel */
+&sde_dsi_active {
+	mux {
+		pins = "gpio26";
+	};
+	config {
+		pins = "gpio26";
+	};
+};
+
+&sde_dsi_suspend {
+	mux {
+		pins = "gpio26";
+	};
+	config {
+		pins = "gpio26";
+	};
+};
+
+&sde_dsi {
+	/delete-property/ lab-supply;
+	/delete-property/ ibb-supply;
+	vddio-supply = <&pm660_l8>;
+	vdda-3p3-supply = <&pm660l_l6>;
+	qcom,platform-te-gpio = <&tlmm 10 0>;
+	qcom,dsi-default-panel = <&dsi_rm19651samsung_ams641rw01_1080_2340_cmd>;
+};
+
+/* RMX1921 USB 2.0 High-Speed & disable XPU-protected UART */
+&usb0 {
+	dwc3@a600000 {
+		usb-phy = <&qusb_phy0>, <&usb_nop_phy>;
+		maximum-speed = "high-speed";
+	};
+};
+
+&usb_qmp_dp_phy {
+	status = "disabled";
+};
+
+&qupv3_se3_i2c {
+	status = "disabled";
+};
+
+/* Avoid reference MTP camera keys toggling RMX1921 GPIOs 91/92 */
+&gpio_keys {
+	status = "disabled";
+};
+
+/ {
+	model = "Qualcomm Technologies, Inc. SDM710 PM660 + PM660A MTP";
+	compatible = "qcom,sdm670-mtp", "qcom,sdm670", "qcom,mtp";
+	qcom,msm-id = <360 0x0>,
+		      <393 0x0>;
+	qcom,board-id = <8 0>;
+	qcom,pmic-id = <0x0001001b 0x0001011a 0x0 0x0>,
+		       <0x0001001b 0x0002001a 0x0 0x0>,
+		       <0x0001001b 0x0202001a 0x0 0x0>;
+	oppo,prjversion = <1 19651>;
+};

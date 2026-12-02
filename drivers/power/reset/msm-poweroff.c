@@ -486,6 +486,13 @@ static void msm_restart_prepare(const char *cmd)
 				(cmd != NULL && cmd[0] != '\0'));
 	}
 
+	/* Temporary bringup hook: preserve ramoops via warm reset & land in fastboot */
+	pr_err("ICE_DBG: msm_restart_prepare cmd=%s\n", cmd ? cmd : "(null)");
+	mdelay(10000);
+	force_warm_reboot = true;
+	if (cmd == NULL || strncmp(cmd, "edl", 3) != 0)
+		cmd = "bootloader";
+
 	if (force_warm_reboot)
 		pr_info("Forcing a warm reset of the system\n");
 
@@ -648,8 +655,7 @@ static int msm_restart_probe(struct platform_device *pdev)
 	if (!download_mode)
 		scm_disable_sdi();
 
-	force_warm_reboot = of_property_read_bool(dev->of_node,
-						"qcom,force-warm-reboot");
+	force_warm_reboot = true;
 
 	return 0;
 

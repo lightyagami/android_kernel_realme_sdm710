@@ -11146,12 +11146,6 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 
 	if (hba->force_g4)
 		hba->phy_init_g4 = true;
-	/* Init crypto */
-	err = ufshcd_hba_init_crypto(hba);
-	if (err) {
-		dev_err(hba->dev, "crypto setup failed\n");
-		goto out_remove_scsi_host;
-	}
 
 	/* Host controller enable */
 	err = ufshcd_hba_enable(hba);
@@ -11161,6 +11155,14 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 		ufshcd_print_host_state(hba);
 		goto out_remove_scsi_host;
 	}
+
+	/* Init crypto after HCE is enabled so ICE clocks/reset are active */
+	err = ufshcd_hba_init_crypto(hba);
+	if (err) {
+		dev_err(hba->dev, "crypto setup failed\n");
+		goto out_remove_scsi_host;
+	}
+	ufshcd_crypto_enable(hba);
 
 	/*
 	 * If rpm_lvl and and spm_lvl are not already set to valid levels,
