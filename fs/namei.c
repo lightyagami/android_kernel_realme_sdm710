@@ -2326,7 +2326,7 @@ OK:
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH
 		// we deal with sus sub path here
 		if (nd->inode && nd->inode && nd->inode->i_mapping && susfs_is_inode_sus_path(nd->inode)) {
-			return 0;
+			return -ENOENT;
 		}
 #endif
 	}

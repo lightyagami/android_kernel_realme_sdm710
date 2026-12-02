@@ -1209,6 +1209,16 @@ bypass_orig_flow:
 	if (!mnt)
 		return ERR_PTR(-ENOMEM);
 
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+	// Make SUS mounts cloned during copy_mnt_ns() private, so propagation does not
+	// happen when they are unmounted in child namespaces. Never override CL_SLAVE or
+	// CL_MAKE_SHARED during propagate_one() or do_loopback(), because propagate_one()
+	// requires mnt_master/mnt_group_id to remain intact across slave groups.
+	if (unlikely((flag & CL_COPY_MNT_NS) && mnt->mnt_id >= DEFAULT_SUS_MNT_ID)) {
+		flag = (flag & ~(CL_SLAVE | CL_SHARED_TO_SLAVE | CL_MAKE_SHARED)) | CL_PRIVATE;
+	}
+#endif
+
 	if (sb->s_op->clone_mnt_data) {
 		mnt->mnt.data = sb->s_op->clone_mnt_data(old->mnt.data);
 		if (!mnt->mnt.data) {
@@ -1266,10 +1276,8 @@ bypass_orig_flow:
 	}
 	// Seems no need to reorder the mnt group id for mounts after copy_mnt_ns();
 
-	// Make all our sus mounts to be cloned private, so that propagation won't happen when they are being umounted,
-	// and let try_umount() to decide what to umount for matched process.
-	if (unlikely(mnt->mnt_id >= DEFAULT_SUS_MNT_ID)) {
-		flag &= (~CL_SLAVE | ~CL_SHARED_TO_SLAVE | ~CL_MAKE_SHARED | CL_PRIVATE);
+	if (unlikely((flag & CL_COPY_MNT_NS) && mnt->mnt_id >= DEFAULT_SUS_MNT_ID)) {
+		CLEAR_MNT_SHARED(mnt);
 	}
 #endif
 

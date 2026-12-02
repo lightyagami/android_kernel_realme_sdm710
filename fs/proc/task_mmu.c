@@ -1342,6 +1342,29 @@ static int add_to_pagemap(unsigned long addr, pagemap_entry_t *pme,
 	return 0;
 }
 
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+static inline bool susfs_is_sus_map_vma(struct vm_area_struct *vma)
+{
+	return vma && vma->vm_file &&
+	       SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file));
+}
+
+static int susfs_fill_zero_pagemap(unsigned long addr, unsigned long end,
+				   struct pagemapread *pm)
+{
+	pagemap_entry_t pme = make_pme(0, 0);
+	int err = 0;
+
+	for (; addr < end; addr += PAGE_SIZE) {
+		err = add_to_pagemap(addr, &pme, pm);
+		if (err)
+			break;
+	}
+	cond_resched();
+	return err;
+}
+#endif
+
 static int pagemap_pte_hole(unsigned long start, unsigned long end,
 				struct mm_walk *walk)
 {
@@ -1370,8 +1393,13 @@ static int pagemap_pte_hole(unsigned long start, unsigned long end,
 			break;
 
 		/* Addresses in the VMA. */
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+		if (!susfs_is_sus_map_vma(vma) && (vma->vm_flags & VM_SOFTDIRTY))
+			pme = make_pme(0, PM_SOFT_DIRTY);
+#else
 		if (vma->vm_flags & VM_SOFTDIRTY)
 			pme = make_pme(0, PM_SOFT_DIRTY);
+#endif
 		for (; addr < min(end, vma->vm_end); addr += PAGE_SIZE) {
 			err = add_to_pagemap(addr, &pme, pm);
 			if (err)
@@ -1425,6 +1453,11 @@ static int pagemap_pmd_range(pmd_t *pmdp, unsigned long addr, unsigned long end,
 	spinlock_t *ptl;
 	pte_t *pte, *orig_pte;
 	int err = 0;
+
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+	if (susfs_is_sus_map_vma(vma))
+		return susfs_fill_zero_pagemap(addr, end, pm);
+#endif
 
 #ifdef CONFIG_TRANSPARENT_HUGEPAGE
 	ptl = pmd_trans_huge_lock(pmdp, vma);
@@ -1501,6 +1534,11 @@ static int pagemap_hugetlb_range(pte_t *ptep, unsigned long hmask,
 	u64 flags = 0, frame = 0;
 	int err = 0;
 	pte_t pte;
+
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+	if (susfs_is_sus_map_vma(vma))
+		return susfs_fill_zero_pagemap(addr, end, pm);
+#endif
 
 	if (vma->vm_flags & VM_SOFTDIRTY)
 		flags |= PM_SOFT_DIRTY;
@@ -1630,16 +1668,7 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
 		if (end < start_vaddr || end > end_vaddr)
 			end = end_vaddr;
 		down_read(&mm->mmap_sem);
-#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-		{
-			struct vm_area_struct *susfs_vma = find_vma(mm, start_vaddr);
-			if (!susfs_vma || !susfs_vma->vm_file ||
-			    !SUSFS_IS_INODE_SUS_MAP(file_inode(susfs_vma->vm_file)))
-				ret = walk_page_range(start_vaddr, end, &pagemap_walk);
-		}
-#else
 		ret = walk_page_range(start_vaddr, end, &pagemap_walk);
-#endif
 		up_read(&mm->mmap_sem);
 		start_vaddr = end;
 
