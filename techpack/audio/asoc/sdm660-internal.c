@@ -2623,6 +2623,24 @@ static struct snd_soc_dai_link msm_int_be_dai[] = {
 	},
 };
 
+static struct snd_soc_dai_link tfa98xx_be_dai_links[] = {
+	{
+		.name = LPASS_BE_TERT_MI2S_RX,
+		.stream_name = "Tertiary MI2S Playback",
+		.cpu_dai_name = "msm-dai-q6-mi2s.2",
+		.platform_name = "msm-pcm-routing",
+		.codec_name = "tfa98xx.2-0035",
+		.codec_dai_name = "tfa98xx-aif-2-35",
+		.no_pcm = 1,
+		.dpcm_playback = 1,
+		.id = MSM_BACKEND_DAI_TERTIARY_MI2S_RX,
+		.be_hw_params_fixup = msm_common_be_hw_params_fixup,
+		.ops = &msm_mi2s_be_ops,
+		.ignore_suspend = 1,
+		.ignore_pmdown_time = 1,
+	},
+};
+
 static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 	{
 		.name = LPASS_BE_PRI_MI2S_RX,
@@ -3104,6 +3122,26 @@ static struct snd_soc_card *msm_int_populate_sndcard_dailinks(
 
 	if (of_property_read_bool(dev->of_node,
 				  "qcom,mi2s-audio-intf")) {
+		const char *product_name = NULL;
+
+		if (!of_property_read_string(dev->of_node, "oppo,speaker-pa",
+				&product_name) && !strcmp(product_name, "nxp")) {
+			int i;
+
+			for (i = 0; i < ARRAY_SIZE(msm_mi2s_be_dai_links); i++) {
+				if (msm_mi2s_be_dai_links[i].id ==
+				    MSM_BACKEND_DAI_TERTIARY_MI2S_RX &&
+				    soc_find_component(NULL,
+					tfa98xx_be_dai_links[0].codec_name)) {
+					pr_info("%s: use nxp tfa98xx dailink\n",
+						__func__);
+					memcpy(&msm_mi2s_be_dai_links[i],
+					       &tfa98xx_be_dai_links[0],
+					       sizeof(tfa98xx_be_dai_links[0]));
+					break;
+				}
+			}
+		}
 		memcpy(dailink + len1,
 		       msm_mi2s_be_dai_links,
 		       sizeof(msm_mi2s_be_dai_links));

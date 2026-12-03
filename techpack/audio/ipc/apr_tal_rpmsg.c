@@ -126,8 +126,8 @@ struct apr_svc_ch_dev *apr_tal_open(uint32_t clnt, uint32_t dest, uint32_t dl,
 	int rc = 0;
 	struct apr_svc_ch_dev *apr_ch = NULL;
 
-	if ((clnt != APR_CLIENT_AUDIO) || (dest >= APR_DEST_MAX) ||
-	    (dl != APR_DL_SMD)) {
+	if ((clnt != APR_CLIENT_AUDIO && clnt != APR_CLIENT_VOICE) ||
+	    (dest >= APR_DEST_MAX) || (dl != APR_DL_SMD)) {
 		pr_err("%s: Invalid params, clnt:%d, dest:%d, dl:%d\n",
 		       __func__, clnt, dest, dl);
 		return NULL;
@@ -207,7 +207,7 @@ static int apr_tal_rpmsg_callback(struct rpmsg_device *rpdev,
 static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 {
 	struct apr_svc_ch_dev *apr_ch = NULL;
-	int ret = 0;
+	int ret = 0, client_id;
 	const char* dest;
 
 	ret = of_property_read_string(rpdev->dev.parent->of_node,
@@ -219,6 +219,11 @@ static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 	}
 
 	if (!strcmp(rpdev->id.name, "apr_audio_svc")) {
+		client_id = APR_CLIENT_AUDIO;
+		dev_info(&rpdev->dev, "%s: Channel[%s] state[Up]\n",
+			 __func__, rpdev->id.name);
+	} else if (!strcmp(rpdev->id.name, "apr_voice_svc")) {
+		client_id = APR_CLIENT_VOICE;
 		dev_info(&rpdev->dev, "%s: Channel[%s] state[Up]\n",
 			 __func__, rpdev->id.name);
 	} else {
@@ -228,14 +233,14 @@ static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 	}
 	if(strstr(dest, "adsp")) {
 		apr_ch =
-		&apr_svc_ch[APR_DL_SMD][APR_DEST_QDSP6][APR_CLIENT_AUDIO];
+		&apr_svc_ch[APR_DL_SMD][APR_DEST_QDSP6][client_id];
 		apr_ch->handle = rpdev;
 		apr_ch->channel_state = APR_CH_CONNECTED;
 		dev_set_drvdata(&rpdev->dev, apr_ch);
 		wake_up(&apr_ch->wait);
 	} else if(strstr(dest, "mpss")) {
 		apr_ch =
-		&apr_svc_ch[APR_DL_SMD][APR_DEST_MODEM][APR_CLIENT_AUDIO];
+		&apr_svc_ch[APR_DL_SMD][APR_DEST_MODEM][client_id];
 		apr_ch->handle = rpdev;
 		apr_ch->channel_state = APR_CH_CONNECTED;
 		dev_set_drvdata(&rpdev->dev, apr_ch);
@@ -267,6 +272,7 @@ static void apr_tal_rpmsg_remove(struct rpmsg_device *rpdev)
 
 static const struct rpmsg_device_id apr_tal_rpmsg_match[] = {
 	{ "apr_audio_svc" },
+	{ "apr_voice_svc" },
 	{}
 };
 

@@ -118,23 +118,40 @@
 	qcom,throughput-threshold = <310 600 1000>;
 };
 
+/*
+ * IPA SMMU must match WLAN (icnss uses S1 "fastmap"), otherwise qcacld
+ * cds_smmu_mem_map_setup() fails with "SMMU mismatch" (-EFAULT).
+ */
 &ipa_smmu_ap {
 	/delete-property/ qcom,smmu-s1-bypass;
 	/delete-property/ qcom,iova-mapping;
 	qcom,iommu-dma-addr-pool = <0x20000000 0x40000000>;
-	qcom,iommu-dma = "bypass";
+	qcom,iommu-dma = "fastmap";
 };
 
 &ipa_smmu_wlan {
 	/delete-property/ qcom,smmu-s1-bypass;
-	qcom,iommu-dma = "bypass";
+	qcom,iommu-dma = "atomic";
 };
 
 &ipa_smmu_uc {
 	/delete-property/ qcom,smmu-s1-bypass;
 	/delete-property/ qcom,iova-mapping;
 	qcom,iommu-dma-addr-pool = <0x40000000 0x20000000>;
-	qcom,iommu-dma = "bypass";
+};
+
+&glink_modem {
+	qcom,apr_voice_rpmsg {
+		qcom,glink-channels = "apr_voice_svc";
+		qcom,intents = <0x200 20>;
+	};
+};
+
+&glink_adsp {
+	qcom,apr_voice_rpmsg {
+		qcom,glink-channels = "apr_voice_svc";
+		qcom,intents = <0x200 20>;
+	};
 };
 
 &msm_gpu {

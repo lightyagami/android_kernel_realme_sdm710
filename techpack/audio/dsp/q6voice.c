@@ -10134,7 +10134,8 @@ int __init voice_init(void)
 
 	/* Support legacy DSP firmware with CVPv2.0+CVD2.3 */
 	common.is_legacy_dsp_v2_firmware =
-		of_machine_is_compatible("qcom,sdm845");
+		of_machine_is_compatible("qcom,sdm845") ||
+		of_machine_is_compatible("qcom,sdm670");
 
 	mutex_init(&common.common_lock);
 

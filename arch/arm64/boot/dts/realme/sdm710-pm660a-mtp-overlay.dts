@@ -77,6 +77,44 @@
 	status = "disabled";
 };
 
+/* RMX1921 NXP TFA98xx SmartPA on I2C4 (0x35) */
+&qupv3_se4_i2c {
+	status = "okay";
+	tfa98xx@35 {
+		compatible = "nxp,tfa98xx";
+		reg = <0x35>;
+		tfa9890_vdd-supply = <&pm660_l13>;
+		status = "okay";
+	};
+};
+
+/* RMX1921 Audio: disable WSA881x, use pmic_analog_codec + tfa98xx on MI2S2 */
+&int_codec {
+	qcom,wsa-disable;
+	qcom,wsa-max-devs = <0>;
+	/delete-property/ qcom,wsa-devs;
+	/delete-property/ qcom,wsa-aux-dev-prefix;
+	oppo,speaker-pa = "nxp";
+	qcom,msm-mi2s-master = <1>, <0>, <1>, <0>, <0>;
+	qcom,msm-mi2s-ext-mclk = <0>, <1>, <0>, <0>, <0>;
+	qcom,msm-mbhc-hphl-swh = <1>;
+	qcom,msm-mbhc-gnd-swh = <0>;
+	qcom,msm-micbias1-ext-cap;
+	qcom,msm-micbias2-ext-cap;
+};
+
+&dai_mi2s2 {
+	qcom,msm-mi2s-rx-lines = <1>;
+	qcom,msm-mi2s-tx-lines = <2>;
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&ter_i2s_sck_active &ter_i2s_data0_active &ter_i2s_data1_active>;
+	pinctrl-1 = <&ter_i2s_sck_sleep &ter_i2s_data0_sleep &ter_i2s_data1_sleep>;
+};
+
+&wcd_usbc_analog_en1_gpio {
+	status = "disabled";
+};
+
 &tlmm {
 	rmx_ts_pins_active: rmx_ts_pins_active {
 		mux {
