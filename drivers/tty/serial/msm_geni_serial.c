@@ -112,7 +112,7 @@
 #define DEF_FIFO_DEPTH_WORDS	(16)
 #define DEF_TX_WM		(2)
 #define DEF_FIFO_WIDTH_BITS	(32)
-#define UART_CORE2X_VOTE	(5000)
+#define UART_CORE2X_VOTE	(10000)
 #define UART_CONSOLE_CORE2X_VOTE (960)
 
 #define WAKEBYTE_TIMEOUT_MSEC	(2000) /* 2 Seconds */
@@ -631,15 +631,18 @@ static int msm_geni_serial_ioctl(struct uart_port *uport, unsigned int cmd,
 	enum uart_error_code uart_error;
 
 	switch (cmd) {
-	case TIOCPMGET: {
+	case TIOCPMGET:
+	case 0x5441: { /* Legacy 4.9 TIOCPMGET */
 		ret = vote_clock_on(uport);
 		break;
 	}
-	case TIOCPMPUT: {
+	case TIOCPMPUT:
+	case 0x5442: { /* Legacy 4.9 TIOCPMPUT */
 		ret = vote_clock_off(uport);
 		break;
 	}
-	case TIOCPMACT: {
+	case TIOCPMACT:
+	case 0x5443: { /* Legacy 4.9 TIOCPMACT */
 		ret = !pm_runtime_status_suspended(uport->dev);
 		break;
 	}
@@ -2787,7 +2790,7 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 			clk_freq_diff, baud, clk_rate, clk_div);
 
 	uport->uartclk = clk_rate;
-	clk_set_rate(port->serial_rsc.se_clk, clk_rate);
+	ret = clk_set_rate(port->serial_rsc.se_clk, clk_rate);
 	ser_clk_cfg |= SER_CLK_EN;
 	ser_clk_cfg |= (clk_div << CLK_DIV_SHFT);
 
@@ -2850,7 +2853,6 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 	if (termios->c_cflag & CRTSCTS) {
 		tx_trans_cfg &= ~UART_CTS_MASK;
 		uport->status |= UPSTAT_AUTOCTS;
-		msm_geni_serial_set_manual_flow(true, port);
 	} else {
 		tx_trans_cfg |= UART_CTS_MASK;
 		msm_geni_serial_set_manual_flow(false, port);
@@ -2863,6 +2865,9 @@ static void msm_geni_serial_set_termios(struct uart_port *uport,
 	geni_serial_write_term_regs(uport, port->loopback, tx_trans_cfg,
 		tx_parity_cfg, rx_trans_cfg, rx_parity_cfg, bits_per_char,
 		stop_bit_len, ser_clk_cfg);
+
+	if ((termios->c_cflag & CRTSCTS) && !port->manual_flow)
+		msm_geni_serial_set_manual_flow(true, port);
 
 	IPC_LOG_MSG(port->ipc_log_misc, "%s: baud %d\n", __func__, baud);
 	IPC_LOG_MSG(port->ipc_log_misc, "Tx: trans_cfg%d parity %d\n",

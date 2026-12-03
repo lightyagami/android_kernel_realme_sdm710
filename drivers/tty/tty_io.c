@@ -2664,6 +2664,9 @@ long tty_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		tty_warn_deprecated_flags(p);
 		break;
 	case TIOCGPTPEER:
+		/* Allow legacy 4.9 TIOCPMGET (0x5441) on non-PTY serial ports */
+		if (tty->driver->type != TTY_DRIVER_TYPE_PTY)
+			break;
 		/* Special because the struct file is needed */
 		return ptm_open_peer(file, tty, (int)arg);
 	default:
