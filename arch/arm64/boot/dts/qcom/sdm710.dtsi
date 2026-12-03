@@ -103,6 +103,40 @@
 	reg-names = "ufs_mem", "ufs_ice";
 };
 
+&soc {
+	qcom,oembackup_sharedmem@0 {
+		compatible = "qcom,sharedmem-uio";
+		reg = <0x0 0x00100000>;
+		reg-names = "oembackup";
+		qcom,client-id = <0x00000004>;
+		qcom,guard-memory;
+	};
+};
+
+&ipa_hw {
+	qcom,platform-type = <1>;
+	qcom,throughput-threshold = <310 600 1000>;
+};
+
+&ipa_smmu_ap {
+	/delete-property/ qcom,smmu-s1-bypass;
+	/delete-property/ qcom,iova-mapping;
+	qcom,iommu-dma-addr-pool = <0x20000000 0x40000000>;
+	qcom,iommu-dma = "bypass";
+};
+
+&ipa_smmu_wlan {
+	/delete-property/ qcom,smmu-s1-bypass;
+	qcom,iommu-dma = "bypass";
+};
+
+&ipa_smmu_uc {
+	/delete-property/ qcom,smmu-s1-bypass;
+	/delete-property/ qcom,iova-mapping;
+	qcom,iommu-dma-addr-pool = <0x40000000 0x20000000>;
+	qcom,iommu-dma = "bypass";
+};
+
 &msm_gpu {
 	qcom,chipid = <0x06010600>;
 	/delete-property/qcom,gpu-quirk-limit-uche-gbif-rw;

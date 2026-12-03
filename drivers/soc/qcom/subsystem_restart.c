@@ -1844,7 +1844,24 @@ struct subsys_device *subsys_register(struct subsys_desc *desc)
 	spin_lock_init(&subsys->track.s_lock);
 	init_subsys_timer(desc);
 
-	subsys->id = ida_simple_get(&subsys_ida, 0, 0, GFP_KERNEL);
+	/*
+	 * Pin subsys0..subsys5 IDs to match RMX1921 vendor genfscon sysfs_ssr
+	 * order so pm-service, qcrild, and cnss-daemon can read subsysN/name.
+	 */
+	if (!strcmp(desc->name, "ipa_fws"))
+		subsys->id = ida_simple_get(&subsys_ida, 0, 1, GFP_KERNEL);
+	else if (!strcmp(desc->name, "venus"))
+		subsys->id = ida_simple_get(&subsys_ida, 1, 2, GFP_KERNEL);
+	else if (!strcmp(desc->name, "a615_zap"))
+		subsys->id = ida_simple_get(&subsys_ida, 2, 3, GFP_KERNEL);
+	else if (!strcmp(desc->name, "adsp"))
+		subsys->id = ida_simple_get(&subsys_ida, 3, 4, GFP_KERNEL);
+	else if (!strcmp(desc->name, "cdsp"))
+		subsys->id = ida_simple_get(&subsys_ida, 4, 5, GFP_KERNEL);
+	else if (!strcmp(desc->name, "modem"))
+		subsys->id = ida_simple_get(&subsys_ida, 5, 6, GFP_KERNEL);
+	else
+		subsys->id = ida_simple_get(&subsys_ida, 6, 0, GFP_KERNEL);
 	if (subsys->id < 0) {
 		wakeup_source_unregister(subsys->ssr_wlock);
 		ret = subsys->id;

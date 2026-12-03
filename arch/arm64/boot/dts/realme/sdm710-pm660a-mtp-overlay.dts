@@ -77,15 +77,32 @@
 	status = "disabled";
 };
 
+&tlmm {
+	rmx_ts_pins_active: rmx_ts_pins_active {
+		mux {
+			pins = "gpio125", "gpio99";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio125", "gpio99";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+};
+
 /* RMX1921 Synaptics S3706 touchscreen on I2C9 (0x20) */
 &qupv3_se9_i2c {
 	status = "okay";
 	synaptics_dsx_i2c@20 {
 		compatible = "synaptics,dsx-i2c";
 		reg = <0x20>;
+		panel = <&dsi_rm19651samsung_ams641rw01_1080_2340_cmd>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&rmx_ts_pins_active>;
 		interrupt-parent = <&tlmm>;
-		interrupts = <125 0x2008>;
-		synaptics,irq-gpio = <&tlmm 125 0x2008>;
+		interrupts = <125 0x2002>;
+		synaptics,irq-gpio = <&tlmm 125 0x2002>;
 		synaptics,irq-on-state = <0>;
 		synaptics,power-gpio = <&pm660_gpios 13 0x0>;
 		synaptics,power-on-state = <1>;
@@ -97,11 +114,6 @@
 		synaptics,reset-active-ms = <20>;
 		synaptics,reset-delay-ms = <100>;
 	};
-};
-
-/* Avoid reference MTP camera keys toggling RMX1921 GPIOs 91/92 */
-&gpio_keys {
-	status = "disabled";
 };
 
 / {
