@@ -431,6 +431,11 @@ static int set_property_legacy(struct drm_mode_object *obj,
 		return -EINVAL;
 
 	drm_modeset_lock_all(dev);
+	if (prop->legacy_query) {
+		ret = prop->legacy_query(obj, prop_value);
+		goto unlock;
+	}
+
 	switch (obj->type) {
 	case DRM_MODE_OBJECT_CONNECTOR:
 		ret = drm_connector_set_obj_prop(obj, prop, prop_value);
@@ -443,6 +448,7 @@ static int set_property_legacy(struct drm_mode_object *obj,
 						  prop, prop_value);
 		break;
 	}
+unlock:
 	drm_property_change_valid_put(prop, ref);
 	drm_modeset_unlock_all(dev);
 
@@ -518,7 +524,7 @@ int drm_mode_obj_set_property_ioctl(struct drm_device *dev, void *data,
 	if (!property)
 		goto out_unref;
 
-	if (drm_drv_uses_atomic_modeset(property->dev))
+	if (!property->legacy_query && drm_drv_uses_atomic_modeset(property->dev))
 		ret = set_property_atomic(arg_obj, property, arg->value);
 	else
 		ret = set_property_legacy(arg_obj, property, arg->value);

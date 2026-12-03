@@ -1350,6 +1350,13 @@ end:
 	return rc;
 }
 
+static int sde_connector_legacy_retire_fence(struct drm_mode_object *obj, u64 val)
+{
+	struct sde_connector *conn = to_sde_connector(obj_to_connector(obj));
+
+	return val ? sde_fence_create(conn->retire_fence, u64_to_user_ptr(val), 0) : 0;
+}
+
 static int sde_connector_atomic_set_property(struct drm_connector *connector,
 		struct drm_connector_state *state,
 		struct drm_property *property,
@@ -1358,7 +1365,6 @@ static int sde_connector_atomic_set_property(struct drm_connector *connector,
 	struct sde_connector *c_conn;
 	struct sde_connector_state *c_state;
 	int idx, rc;
-	uint64_t fence_user_fd;
 
 	if (!connector || !state || !property) {
 		SDE_ERROR("invalid argument(s), conn %pK, state %pK, prp %pK\n",
@@ -1398,29 +1404,9 @@ static int sde_connector_atomic_set_property(struct drm_connector *connector,
 		}
 		break;
 	case CONNECTOR_PROP_RETIRE_FENCE:
-		if (!val)
-			goto end;
-
-		/*
-		 * 4.9-built hwcomposer does not always reset the 64-bit user
-		 * buffer to (uint64_t)-1 before requesting RETIRE_FENCE;
-		 * create the fence unconditionally (matching 4.9 sde_connector).
-		 */
-		rc = sde_fence_create(c_conn->retire_fence,
-					&fence_user_fd, 1);
-		if (rc) {
-			SDE_ERROR("fence create failed rc:%d\n", rc);
-			goto end;
-		}
-
-		rc = copy_to_user((uint64_t __user *)(uintptr_t)val,
-				&fence_user_fd, sizeof(uint64_t));
-		if (rc) {
-			SDE_ERROR("copy to user failed rc:%d\n", rc);
-			put_unused_fd(fence_user_fd);
-			rc = -EFAULT;
-			goto end;
-		}
+		if (val)
+			rc = sde_fence_create(c_conn->retire_fence,
+					u64_to_user_ptr(val), 1);
 		break;
 	case CONNECTOR_PROP_ROI_V1:
 		rc = _sde_connector_set_roi_v1(c_conn, c_state,
@@ -2490,6 +2476,9 @@ static int _sde_connector_install_properties(struct drm_device *dev,
 
 	msm_property_install_volatile_range(&c_conn->property_info,
 		"RETIRE_FENCE", 0x0, 0, ~0, 0, CONNECTOR_PROP_RETIRE_FENCE);
+	if (c_conn->property_info.property_array[CONNECTOR_PROP_RETIRE_FENCE])
+		c_conn->property_info.property_array[CONNECTOR_PROP_RETIRE_FENCE]->legacy_query =
+			sde_connector_legacy_retire_fence;
 
 	msm_property_install_range(&c_conn->property_info, "autorefresh",
 			0x0, 0, AUTOREFRESH_MAX_FRAME_CNT, 0,

@@ -131,7 +131,7 @@ static bool sde_fence_signaled(struct dma_fence *fence)
 	struct sde_fence *f = to_sde_fence(fence);
 	bool status;
 
-	status = (int)((fence->seqno - f->ctx->done_count) <= 0);
+	status = (s32)(fence->seqno - READ_ONCE(f->ctx->done_count)) <= 0;
 	SDE_DEBUG("status:%d fence seq:%d and timeline:%d\n",
 			status, fence->seqno, f->ctx->done_count);
 	return status;
@@ -185,7 +185,8 @@ static struct dma_fence_ops sde_fence_ops = {
  * @val: Timeline value at which to signal the fence
  * Return: File descriptor on success, or error code on error
  */
-static int _sde_fence_create_fd(void *fence_ctx, uint32_t val)
+static int _sde_fence_create_fd(void *fence_ctx, uint32_t val,
+		uint64_t __user *user_fd)
 {
 	struct sde_fence *sde_fence;
 	struct sync_file *sync_file;
@@ -227,12 +228,22 @@ static int _sde_fence_create_fd(void *fence_ctx, uint32_t val)
 		goto exit;
 	}
 
-	fd_install(fd, sync_file->file);
+	if (put_user((uint64_t)fd, user_fd)) {
+		fput(sync_file->file);
+		put_unused_fd(fd);
+		dma_fence_put(&sde_fence->base);
+		return -EFAULT;
+	}
 	sde_fence->fd = fd;
 
 	spin_lock(&ctx->list_lock);
-	list_add_tail(&sde_fence->fence_list, &ctx->fence_list_head);
+	/* A legacy query may arrive after this commit completed. */
+	if (dma_fence_is_signaled(&sde_fence->base))
+		dma_fence_put(&sde_fence->base);
+	else
+		list_add_tail(&sde_fence->fence_list, &ctx->fence_list_head);
 	spin_unlock(&ctx->list_lock);
+	fd_install(fd, sync_file->file);
 
 exit:
 	return fd;
@@ -320,7 +331,7 @@ end:
 	kref_put(&ctx->kref, sde_fence_destroy);
 }
 
-int sde_fence_create(struct sde_fence_context *ctx, uint64_t *val,
+int sde_fence_create(struct sde_fence_context *ctx, uint64_t __user *val,
 							uint32_t offset)
 {
 	uint32_t trigger_value;
@@ -345,8 +356,7 @@ int sde_fence_create(struct sde_fence_context *ctx, uint64_t *val,
 	trigger_value = ctx->commit_count + offset;
 	spin_unlock_irqrestore(&ctx->lock, flags);
 
-	fd = _sde_fence_create_fd(ctx, trigger_value);
-	*val = fd;
+	fd = _sde_fence_create_fd(ctx, trigger_value, val);
 	SDE_DEBUG("fd:%d trigger:%d commit:%d offset:%d\n",
 			fd, trigger_value, ctx->commit_count, offset);
 

@@ -185,6 +185,9 @@ struct drm_property {
 	 * enum and bitmask values.
 	 */
 	struct list_head enum_list;
+
+	/** @legacy_query: Optional readback via OBJ_SETPROPERTY under modeset locks. */
+	int (*legacy_query)(struct drm_mode_object *obj, u64 value);
 };
 
 /**

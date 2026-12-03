@@ -5064,6 +5064,8 @@ static void _sde_crtc_install_cp_properties(struct sde_kms_info *info,
 				catalog->dspp[0].sblk->rc.mem_total_size);
 }
 
+static int sde_crtc_legacy_output_fence(struct drm_mode_object *obj, u64 val);
+
 /**
  * sde_crtc_install_properties - install all drm properties for crtc
  * @crtc: Pointer to drm crtc structure
@@ -5122,6 +5124,9 @@ static void sde_crtc_install_properties(struct drm_crtc *crtc,
 
 	msm_property_install_volatile_range(&sde_crtc->property_info,
 		"output_fence", 0x0, 0, ~0, 0, CRTC_PROP_OUTPUT_FENCE);
+	if (sde_crtc->property_info.property_array[CRTC_PROP_OUTPUT_FENCE])
+		sde_crtc->property_info.property_array[CRTC_PROP_OUTPUT_FENCE]->legacy_query =
+			sde_crtc_legacy_output_fence;
 
 	msm_property_install_range(&sde_crtc->property_info,
 			"output_fence_offset", 0x0, 0, 1, 0,
@@ -5365,7 +5370,7 @@ static void sde_crtc_install_properties(struct drm_crtc *crtc,
 }
 
 static int _sde_crtc_get_output_fence(struct drm_crtc *crtc,
-	const struct drm_crtc_state *state, uint64_t *val)
+	const struct drm_crtc_state *state, uint64_t __user *val, bool next_commit)
 {
 	struct sde_crtc *sde_crtc;
 	struct sde_crtc_state *cstate;
@@ -5387,22 +5392,33 @@ static int _sde_crtc_get_output_fence(struct drm_crtc *crtc,
 	offset = sde_crtc_get_property(cstate, CRTC_PROP_OUTPUT_FENCE_OFFSET);
 
 	/*
-	 * Increment trigger offset for vidoe mode alone as its release fence
+	 * Increment trigger offset for video mode alone as its release fence
 	 * can be triggered only after the next frame-update. For cmd mode &
 	 * virtual displays the release fence for the current frame can be
 	 * triggered right after PP_DONE/WB_DONE interrupt
 	 */
 	if (is_vid)
 		offset++;
+	else if (!next_commit)
+		offset = 0;
 
 	/*
 	 * Hwcomposer now queries the fences using the commit list in atomic
 	 * commit ioctl. The offset should be set to next timeline
 	 * which will be incremented during the prepare commit phase
 	 */
-	offset++;
+	if (next_commit)
+		offset++;
 
 	return sde_fence_create(sde_crtc->output_fence, val, offset);
+}
+
+static int sde_crtc_legacy_output_fence(struct drm_mode_object *obj, u64 val)
+{
+	struct drm_crtc *crtc = obj_to_crtc(obj);
+
+	return val ? _sde_crtc_get_output_fence(crtc, crtc->state,
+			u64_to_user_ptr(val), false) : 0;
 }
 
 /**
@@ -5421,7 +5437,6 @@ static int sde_crtc_atomic_set_property(struct drm_crtc *crtc,
 	struct sde_crtc *sde_crtc;
 	struct sde_crtc_state *cstate;
 	int idx, ret;
-	uint64_t fence_user_fd;
 
 	if (!crtc || !state || !property) {
 		SDE_ERROR("invalid argument(s)\n");
@@ -5478,29 +5493,9 @@ static int sde_crtc_atomic_set_property(struct drm_crtc *crtc,
 		cstate->bw_split_vote = true;
 		break;
 	case CRTC_PROP_OUTPUT_FENCE:
-		if (!val)
-			goto exit;
-
-		/*
-		 * 4.9-built hwcomposer does not always reset the 64-bit user
-		 * buffer to (uint64_t)-1 before requesting OUTPUT_FENCE;
-		 * create the fence unconditionally (matching 4.9 sde_crtc).
-		 */
-		ret = _sde_crtc_get_output_fence(crtc, state,
-				&fence_user_fd);
-		if (ret) {
-			SDE_ERROR("fence create failed rc:%d\n", ret);
-			goto exit;
-		}
-
-		ret = copy_to_user((uint64_t __user *)(uintptr_t)val,
-				&fence_user_fd, sizeof(uint64_t));
-		if (ret) {
-			SDE_ERROR("copy to user failed rc:%d\n", ret);
-			put_unused_fd(fence_user_fd);
-			ret = -EFAULT;
-			goto exit;
-		}
+		if (val)
+			ret = _sde_crtc_get_output_fence(crtc, state,
+					u64_to_user_ptr(val), true);
 		break;
 	default:
 		/* nothing to do */
