@@ -742,6 +742,10 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	if (panel->host_config.ext_bridge_mode)
 		return 0;
 
+	panel->last_bl_lvl = bl_lvl;
+	if (panel->is_hbm_enabled && bl_lvl != 0)
+		return 0;
+
 	DSI_DEBUG("backlight type:%d lvl:%d\n", bl->type, bl_lvl);
 	pr_err_once("DISP_DBG: dsi_panel_set_backlight type=%d lvl=%u\n",
 		    bl->type, bl_lvl);
@@ -1832,6 +1836,9 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command",
 	"qcom,mdss-dsi-qsync-on-commands",
 	"qcom,mdss-dsi-qsync-off-commands",
+	"qcom,mdss-dsi-hbm-on-command",
+	"qcom,mdss-dsi-hbm-off-command",
+	"qcom,mdss-dsi-normal-hbm-on-command",
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -1858,7 +1865,40 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-post-mode-switch-on-command-state",
 	"qcom,mdss-dsi-qsync-on-commands-state",
 	"qcom,mdss-dsi-qsync-off-commands-state",
+	"qcom,mdss-dsi-hbm-on-command-state",
+	"qcom,mdss-dsi-hbm-off-command-state",
+	"qcom,mdss-dsi-normal-hbm-on-command-state",
 };
+
+int dsi_panel_set_hbm(struct dsi_panel *panel, int mode)
+{
+	int rc = 0;
+
+	if (!panel)
+		return -EINVAL;
+
+	mutex_lock(&panel->panel_lock);
+	if (!panel->panel_initialized) {
+		mutex_unlock(&panel->panel_lock);
+		return -EAGAIN;
+	}
+
+	if (mode > 0) {
+		enum dsi_cmd_set_type type = (mode == 2) ?
+			DSI_CMD_SET_NORMAL_HBM_ON : DSI_CMD_SET_HBM_ON;
+		rc = dsi_panel_tx_cmd_set(panel, type);
+		if (!rc)
+			panel->is_hbm_enabled = true;
+	} else {
+		panel->is_hbm_enabled = false;
+		rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_HBM_OFF);
+		if (panel->last_bl_lvl > 0)
+			dsi_panel_set_backlight(panel, panel->last_bl_lvl);
+	}
+	mutex_unlock(&panel->panel_lock);
+	return rc;
+}
+EXPORT_SYMBOL(dsi_panel_set_hbm);
 
 static int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
 {

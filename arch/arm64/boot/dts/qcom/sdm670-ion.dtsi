@@ -49,5 +49,13 @@
 			qcom,ion-heap-type = "DMA";
 		};
 
+		qcom,ion-heap@14 { /* SECURE DSP / FOD CARVEOUT HEAP */
+			reg = <14>;
+			qcom,ion-heap-type = "SECURE_CARVEOUT";
+			node1 {
+				memory-region = <&secure_dsp_mem>;
+				token = <0x20000000>; /* ION_FLAG_CP_CDSP */
+			};
+		};
 	};
 };

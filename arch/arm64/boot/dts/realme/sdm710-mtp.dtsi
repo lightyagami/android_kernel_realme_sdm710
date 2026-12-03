@@ -351,3 +351,69 @@
 		status = "disabled";
 	};
 };
+
+&tlmm {
+	rmx_gpio_id2_default: rmx_gpio_id2_default {
+		mux {
+			pins = "gpio23";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio23";
+			drive-strength = <2>;
+			bias-pull-up;
+			input-enable;
+		};
+	};
+
+	rmx_gpio_goodix_irq_default: rmx_gpio_goodix_irq_default {
+		mux {
+			pins = "gpio121";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio121";
+			drive-strength = <2>;
+			bias-disable;
+			input-enable;
+		};
+	};
+};
+
+&soc {
+	oplus_fp_common {
+		compatible = "oplus,fp_common";
+		oplus,fp_gpio_num = <1>;
+		oplus,fp_gpio_0 = <&tlmm 23 0x0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&rmx_gpio_id2_default>;
+		goodix_optical {
+			oplus,fp-id = <1>;
+			vendor-chip = <11>;
+			eng-menu = "-1,-1";
+			chip-name = "G_OPTICAL_G3";
+		};
+	};
+
+	goodix_fp {
+		compatible = "goodix,goodix_fp";
+		vdd_flag = <1>;
+		power-mode = <2>;
+		ldo5-supply = <&pm660l_l5>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <121 0>;
+		goodix,gpio_irq = <&tlmm 121 0x1>;
+		goodix,gpio_reset = <&tlmm 80 0x0>;
+		goodix,goodix_pwr = <&tlmm 126 0x0>;
+		goodix,goodix_vdd = <&tlmm 122 0x0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&rmx_gpio_goodix_irq_default>;
+		power-num = <1>;
+		power_source_1 {
+			power-mode = <2>;
+			power-name = "goodix,goodix_pwr";
+			poweron-level = <1>;
+			delay-time = <0>;
+		};
+	};
+};

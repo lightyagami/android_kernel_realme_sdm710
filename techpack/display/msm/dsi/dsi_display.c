@@ -5210,6 +5210,12 @@ static int dsi_display_bind(struct device *dev,
 	/* register te irq handler */
 	dsi_display_register_te_irq(display);
 
+	{
+		extern void oppo_display_fod_set_display(struct dsi_display *d);
+		if (!strcmp(display->display_type, "primary"))
+			oppo_display_fod_set_display(display);
+	}
+
 	goto error;
 
 error_host_deinit:
