@@ -62,7 +62,7 @@ static void scm_disable_sdi(void);
  * There is no API from TZ to re-enable the registers.
  * So the SDI cannot be re-enabled when it already by-passed.
  */
-static int download_mode = 1;
+static int download_mode = 0;
 static struct kobject dload_kobj;
 
 static int in_panic;
@@ -486,12 +486,13 @@ static void msm_restart_prepare(const char *cmd)
 				(cmd != NULL && cmd[0] != '\0'));
 	}
 
-	/* Temporary bringup hook: preserve ramoops via warm reset & land in fastboot */
-	pr_err("ICE_DBG: msm_restart_prepare cmd=%s\n", cmd ? cmd : "(null)");
-	mdelay(10000);
-	force_warm_reboot = true;
-	if (cmd == NULL || strncmp(cmd, "edl", 3) != 0)
-		cmd = "bootloader";
+	/* OPLUS: on panic do a warm reset so ramoops/pstore survives */
+	if (in_panic) {
+		qpnp_pon_system_pwr_off(PON_POWER_OFF_WARM_RESET);
+		qpnp_pon_set_restart_reason(PON_RESTART_REASON_KERNEL);
+		flush_cache_all();
+		return;
+	}
 
 	if (force_warm_reboot)
 		pr_info("Forcing a warm reset of the system\n");

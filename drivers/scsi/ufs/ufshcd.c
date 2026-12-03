@@ -1400,10 +1400,8 @@ static inline void ufshcd_hba_start(struct ufs_hba *hba)
 {
 	u32 val = CONTROLLER_ENABLE;
 
-	if (ufshcd_hba_is_crypto_supported(hba)) {
-		ufshcd_crypto_enable(hba);
+	if (ufshcd_hba_is_crypto_supported(hba))
 		val |= CRYPTO_GENERAL_ENABLE;
-	}
 
 	ufshcd_writel(hba, val, REG_CONTROLLER_ENABLE);
 }
@@ -5867,6 +5865,9 @@ static int ufshcd_hba_execute_hce(struct ufs_hba *hba)
 
 	/* enable UIC related interrupts */
 	ufshcd_enable_intr(hba, UFSHCD_UIC_MASK);
+
+	if (ufshcd_hba_is_crypto_supported(hba))
+		ufshcd_crypto_enable(hba);
 
 	ufshcd_vops_hce_enable_notify(hba, POST_CHANGE);
 
@@ -11147,7 +11148,14 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 	if (hba->force_g4)
 		hba->phy_init_g4 = true;
 
-	/* Host controller enable */
+	/* Init crypto capabilities before HCE so ufshcd_hba_start sets CGE */
+	err = ufshcd_hba_init_crypto(hba);
+	if (err) {
+		dev_err(hba->dev, "crypto setup failed\n");
+		goto out_remove_scsi_host;
+	}
+
+	/* Host controller enable (sets HCE|CGE then calls ufshcd_crypto_enable) */
 	err = ufshcd_hba_enable(hba);
 	if (err) {
 		dev_err(hba->dev, "Host controller enable failed\n");
@@ -11155,14 +11163,6 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 		ufshcd_print_host_state(hba);
 		goto out_remove_scsi_host;
 	}
-
-	/* Init crypto after HCE is enabled so ICE clocks/reset are active */
-	err = ufshcd_hba_init_crypto(hba);
-	if (err) {
-		dev_err(hba->dev, "crypto setup failed\n");
-		goto out_remove_scsi_host;
-	}
-	ufshcd_crypto_enable(hba);
 
 	/*
 	 * If rpm_lvl and and spm_lvl are not already set to valid levels,

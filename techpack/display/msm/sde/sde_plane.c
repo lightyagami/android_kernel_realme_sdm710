@@ -1628,6 +1628,8 @@ static void sde_plane_rot_install_properties(struct drm_plane *plane,
 	struct sde_mdss_cfg *catalog)
 {
 	struct sde_plane *psde = to_sde_plane(plane);
+	struct drm_plane *other;
+	struct drm_property *prop = NULL;
 	unsigned long supported_rotations = DRM_MODE_ROTATE_0 |
 			DRM_MODE_REFLECT_X | DRM_MODE_REFLECT_Y;
 	int ret = 0;
@@ -1643,6 +1645,27 @@ static void sde_plane_rot_install_properties(struct drm_plane *plane,
 	if (psde->features & BIT(SDE_SSPP_TRUE_INLINE_ROT))
 		supported_rotations |= DRM_MODE_ROTATE_0 | DRM_MODE_ROTATE_90 |
 			DRM_MODE_ROTATE_180 | DRM_MODE_ROTATE_270;
+
+	/*
+	 * Share one "rotation" drm_property across all planes (matching 4.9
+	 * msm_property_install_rotation) so 4.9-built hwcomposer/libdrmutils,
+	 * which caches a single prop_id per property name, works on every plane.
+	 */
+	list_for_each_entry(other, &plane->dev->mode_config.plane_list, head) {
+		if (other->rotation_property) {
+			prop = other->rotation_property;
+			break;
+		}
+	}
+
+	if (prop) {
+		drm_object_attach_property(&plane->base, prop,
+				DRM_MODE_ROTATE_0);
+		if (plane->state)
+			plane->state->rotation = DRM_MODE_ROTATE_0;
+		plane->rotation_property = prop;
+		return;
+	}
 
 	ret = drm_plane_create_rotation_property(plane,
 			DRM_MODE_ROTATE_0, supported_rotations);

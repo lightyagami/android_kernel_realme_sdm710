@@ -910,6 +910,8 @@ static int drm_atomic_plane_set_property(struct drm_plane *plane,
 	} else if (property == plane->alpha_property) {
 		state->alpha = val;
 	} else if (property == plane->rotation_property) {
+		if (!(val & DRM_MODE_ROTATE_MASK))
+			val |= DRM_MODE_ROTATE_0;
 		if (!is_power_of_2(val & DRM_MODE_ROTATE_MASK)) {
 			DRM_DEBUG_ATOMIC("[PLANE:%d:%s] bad rotation bitmask: 0x%llx\n",
 					 plane->base.id, plane->name, val);
@@ -2745,6 +2747,7 @@ retry:
 
 		obj = drm_mode_object_find(dev, file_priv, obj_id, DRM_MODE_OBJECT_ANY);
 		if (!obj) {
+			pr_err_ratelimited("DISP_DBG: obj_id=%u not found\n", obj_id);
 			ret = -ENOENT;
 			goto out;
 		}
@@ -2776,6 +2779,11 @@ retry:
 
 			prop = drm_mode_obj_find_prop_id(obj, prop_id);
 			if (!prop) {
+				struct drm_property *gprop =
+					drm_property_find(dev, file_priv, prop_id);
+				pr_err_ratelimited("DISP_DBG: obj=%u(type=0x%x) prop_id=%u(%s) not found\n",
+						   obj_id, obj->type, prop_id,
+						   gprop ? gprop->name : "?");
 				drm_mode_object_put(obj);
 				ret = -ENOENT;
 				goto out;
@@ -2792,6 +2800,8 @@ retry:
 			ret = drm_atomic_set_property(state, obj, prop,
 						      prop_value);
 			if (ret) {
+				pr_err_ratelimited("DISP_DBG: set_prop obj=%u prop=%s(%u) val=%llu err=%d\n",
+						   obj_id, prop->name, prop_id, prop_value, ret);
 				drm_mode_object_put(obj);
 				goto out;
 			}
@@ -2832,6 +2842,13 @@ out:
 
 	drm_modeset_drop_locks(&ctx);
 	drm_modeset_acquire_fini(&ctx);
+
+	if (ret)
+		pr_err_ratelimited("DISP_DBG: atomic_ioctl err=%d flags=0x%x objs=%u\n",
+				   ret, arg->flags, arg->count_objs);
+	else
+		pr_err_once("DISP_DBG: atomic_ioctl OK flags=0x%x objs=%u\n",
+			    arg->flags, arg->count_objs);
 
 	return ret;
 }

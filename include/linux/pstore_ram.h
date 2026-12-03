@@ -97,6 +97,7 @@ struct ramoops_platform_data {
 	unsigned long	console_size;
 	unsigned long	ftrace_size;
 	unsigned long	pmsg_size;
+	unsigned long	devinfo_size;	/* OPLUS: tail area, layout compat with 4.9 */
 	int		dump_oops;
 	u32		flags;
 	struct persistent_ram_ecc_info ecc_info;

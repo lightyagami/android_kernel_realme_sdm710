@@ -77,6 +77,28 @@
 	status = "disabled";
 };
 
+/* RMX1921 Synaptics S3706 touchscreen on I2C9 (0x20) */
+&qupv3_se9_i2c {
+	status = "okay";
+	synaptics_dsx_i2c@20 {
+		compatible = "synaptics,dsx-i2c";
+		reg = <0x20>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <125 0x2008>;
+		synaptics,irq-gpio = <&tlmm 125 0x2008>;
+		synaptics,irq-on-state = <0>;
+		synaptics,power-gpio = <&pm660_gpios 13 0x0>;
+		synaptics,power-on-state = <1>;
+		synaptics,power-delay-ms = <50>;
+		synaptics,bus-reg-name = "vcc_1v8";
+		vcc_1v8-supply = <&pm660_l8>;
+		synaptics,reset-gpio = <&tlmm 99 0x0>;
+		synaptics,reset-on-state = <0>;
+		synaptics,reset-active-ms = <20>;
+		synaptics,reset-delay-ms = <100>;
+	};
+};
+
 /* Avoid reference MTP camera keys toggling RMX1921 GPIOs 91/92 */
 &gpio_keys {
 	status = "disabled";

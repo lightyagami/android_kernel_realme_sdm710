@@ -715,6 +715,7 @@ static int ramoops_parse_dt(struct platform_device *pdev,
 	parse_size("console-size", pdata->console_size);
 	parse_size("ftrace-size", pdata->ftrace_size);
 	parse_size("pmsg-size", pdata->pmsg_size);
+	parse_size("devinfo-size", pdata->devinfo_size);
 	parse_size("ecc-size", pdata->ecc_info.ecc_size);
 	parse_size("flags", pdata->flags);
 
@@ -788,8 +789,15 @@ static int ramoops_probe(struct platform_device *pdev)
 
 	paddr = cxt->phys_addr;
 
+	/*
+	 * Keep the zone layout identical to the OPLUS 4.9 kernel (stock
+	 * recovery still runs 4.9): reserve devinfo_size at the tail and use
+	 * only whole record_size records for dumps.
+	 */
 	dump_mem_sz = cxt->size - cxt->console_size - cxt->ftrace_size
-			- cxt->pmsg_size;
+			- cxt->pmsg_size - pdata->devinfo_size;
+	if (cxt->record_size)
+		dump_mem_sz = rounddown(dump_mem_sz, cxt->record_size);
 	err = ramoops_init_przs("dump", dev, cxt, &cxt->dprzs, &paddr,
 				dump_mem_sz, cxt->record_size,
 				&cxt->max_dump_cnt, 0, 0);

@@ -20,6 +20,8 @@
 
 		qcom,mdss-dsi-panel-name = "rm19651samsung ams641rw01 1080 2340 cmd mode dsi panel";
 		qcom,mdss-dsi-panel-type = "dsi_cmd_mode";
+		qcom,dsi-ctrl-num = <0>;
+		qcom,dsi-phy-num = <0>;
 		qcom,mdss-dsi-virtual-channel-id = <0>;
 		qcom,mdss-dsi-stream = <0>;
 		qcom,mdss-dsi-bpp = <24>;
@@ -148,7 +150,11 @@
 					39 01 00 00 00 00 02 B3 91
 					39 01 00 00 00 00 02 83 80
 					39 01 00 00 00 00 03 B3 00 C0
-					39 01 00 00 00 00 03 F0 A5 A5];
+					39 01 00 00 00 00 03 F0 A5 A5
+					/* Display On (moved from OPPO post-on-backlight) */
+					39 01 00 00 00 00 03 9F A5 A5
+					05 01 00 00 00 00 01 29
+					39 01 00 00 00 00 03 9F 5A 5A];
 				qcom,mdss-dsi-post-on-backlight = [
 					39 01 00 00 00 00 03 9F A5 A5
 					05 01 00 00 00 00 01 29

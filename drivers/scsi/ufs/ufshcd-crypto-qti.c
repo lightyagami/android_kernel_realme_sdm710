@@ -16,6 +16,8 @@
 #include <crypto/algapi.h>
 #include <linux/platform_device.h>
 #include <linux/crypto-qti-common.h>
+#include <linux/reboot.h>
+#include <linux/workqueue.h>
 #if IS_ENABLED(CONFIG_CRYPTO_DEV_QCOM_ICE)
 #include <crypto/ice.h>
 #include <linux/blkdev.h>
@@ -56,12 +58,24 @@ static bool ice_cap_idx_valid(struct ufs_hba *hba,
 	return cap_idx < hba->crypto_capabilities.num_crypto_cap;
 }
 
+static void __iomem *ufs_ice_mmio_base;
+
 void ufshcd_crypto_qti_enable(struct ufs_hba *hba)
 {
 	int err = 0;
 
 	if (!ufshcd_hba_is_crypto_supported(hba))
 		return;
+
+	if (!hba->crypto_vops->priv && ufs_ice_mmio_base) {
+		err = crypto_qti_init_crypto(hba->dev, ufs_ice_mmio_base,
+					     (void **)&hba->crypto_vops->priv);
+		pr_err("ICE_DBG: crypto_qti_init_crypto err=%d (in enable)\n", err);
+		if (err) {
+			ufshcd_crypto_qti_disable(hba);
+			return;
+		}
+	}
 
 	err = crypto_qti_enable(hba->crypto_vops->priv);
 	if (err) {
@@ -295,6 +309,7 @@ int ufshcd_crypto_qti_init_crypto(struct ufs_hba *hba,
 	       le32_to_cpu(hba->crypto_capabilities.reg_val), hba->ksm);
 
 #if IS_ENABLED(CONFIG_CRYPTO_DEV_QCOM_ICE)
+	/* Enable ICE clocks & NOC before ufshcd_hba_start sets HCE|CGE */
 	err = qcom_ice_setup_ice_hw("ufs", true);
 	if (err) {
 		if (err != -EPROBE_DEFER)
@@ -305,14 +320,10 @@ int ufshcd_crypto_qti_init_crypto(struct ufs_hba *hba,
 	pr_err("ICE_DBG: qcom_ice_setup_ice_hw ok\n");
 #endif
 
-	err = crypto_qti_init_crypto(hba->dev,
-			mmio_base, (void **)&hba->crypto_vops->priv);
-	pr_err("ICE_DBG: crypto_qti_init_crypto err=%d\n", err);
-	if (err) {
-		pr_err("%s: Error initiating crypto, err %d\n",
-					__func__, err);
-	}
-	return err;
+	/* Defer 0x1d90000 MMIO init to ufshcd_crypto_qti_enable() after HCE=1 */
+	ufs_ice_mmio_base = mmio_base;
+
+	return 0;
 }
 
 int ufshcd_crypto_qti_prep_lrbp_crypto(struct ufs_hba *hba,

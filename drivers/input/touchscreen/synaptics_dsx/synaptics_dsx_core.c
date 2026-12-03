@@ -3909,7 +3909,7 @@ static int synaptics_rmi4_set_gpio(struct synaptics_rmi4_data *rmi4_data)
 	}
 
 	if (bdata->power_gpio >= 0) {
-		gpio_set_value(bdata->power_gpio, bdata->power_on_state);
+		gpio_set_value_cansleep(bdata->power_gpio, bdata->power_on_state);
 		msleep(bdata->power_delay_ms);
 	}
 
@@ -4007,25 +4007,24 @@ static int synaptics_rmi4_get_reg(struct synaptics_rmi4_data *rmi4_data,
 			retval = PTR_ERR(rmi4_data->pwr_reg);
 			goto regulator_put;
 		}
-	}
 
-	retval = regulator_set_load(rmi4_data->pwr_reg,
-		20000);
-	if (retval < 0) {
-		dev_err(rmi4_data->pdev->dev.parent,
-			"%s: Failed to set regulator current avdd\n",
-				__func__);
-		goto regulator_put;
-	}
+		retval = regulator_set_load(rmi4_data->pwr_reg, 20000);
+		if (retval < 0) {
+			dev_err(rmi4_data->pdev->dev.parent,
+				"%s: Failed to set regulator current avdd\n",
+					__func__);
+			goto regulator_put;
+		}
 
-	retval = regulator_set_voltage(rmi4_data->pwr_reg,
-			3000000,
-			3008000);
-	if (retval < 0) {
-		dev_err(rmi4_data->pdev->dev.parent,
-				"%s: Failed to set regulator voltage avdd\n",
-				__func__);
-		goto regulator_put;
+		retval = regulator_set_voltage(rmi4_data->pwr_reg,
+				3000000,
+				3008000);
+		if (retval < 0) {
+			dev_err(rmi4_data->pdev->dev.parent,
+					"%s: Failed to set regulator voltage avdd\n",
+					__func__);
+			goto regulator_put;
+		}
 	}
 
 	if ((bdata->bus_reg_name != NULL) && (*bdata->bus_reg_name != 0)) {
@@ -4038,25 +4037,24 @@ static int synaptics_rmi4_get_reg(struct synaptics_rmi4_data *rmi4_data,
 			retval = PTR_ERR(rmi4_data->bus_reg);
 			goto regulator_put;
 		}
-	}
 
-	retval = regulator_set_load(rmi4_data->bus_reg,
-		62000);
-	if (retval < 0) {
-		dev_err(rmi4_data->pdev->dev.parent,
-				"%s: Failed to set regulator current vdd\n",
-				__func__);
-		goto regulator_put;
-	}
+		retval = regulator_set_load(rmi4_data->bus_reg, 62000);
+		if (retval < 0) {
+			dev_err(rmi4_data->pdev->dev.parent,
+					"%s: Failed to set regulator current vdd\n",
+					__func__);
+			goto regulator_put;
+		}
 
-	retval = regulator_set_voltage(rmi4_data->bus_reg,
-			1800000,
-			1800000);
-	if (retval < 0) {
-		dev_err(rmi4_data->pdev->dev.parent,
-				"%s: Failed to set regulator voltage avdd\n",
-				__func__);
-		goto regulator_put;
+		retval = regulator_set_voltage(rmi4_data->bus_reg,
+				1800000,
+				1800000);
+		if (retval < 0) {
+			dev_err(rmi4_data->pdev->dev.parent,
+					"%s: Failed to set regulator voltage vdd\n",
+					__func__);
+			goto regulator_put;
+		}
 	}
 
 	return 0;
@@ -4561,7 +4559,7 @@ EXPORT_SYMBOL(synaptics_rmi4_new_function);
 
 static int synaptics_rmi4_probe(struct platform_device *pdev)
 {
-	int retval;
+	int retval = 0;
 	struct synaptics_rmi4_data *rmi4_data;
 	const struct synaptics_dsx_hw_interface *hw_if;
 	const struct synaptics_dsx_board_data *bdata;
@@ -4669,12 +4667,16 @@ static void synaptics_rmi4_defer_probe(struct work_struct *work)
 	bdata = hw_if->board_data;
 
 	init_completion(&rmi4_data->drm_init_done);
-	retval = wait_for_completion_interruptible(&rmi4_data->drm_init_done);
-	if (retval < 0) {
-		dev_err(&pdev->dev,
-				"%s: Wait for DRM init was interrupted\n",
-				__func__);
-		goto err_drm_init_wait;
+	if (active_panel) {
+		retval = wait_for_completion_interruptible_timeout(
+				&rmi4_data->drm_init_done,
+				msecs_to_jiffies(1000));
+		if (retval < 0) {
+			dev_err(&pdev->dev,
+					"%s: Wait for DRM init was interrupted\n",
+					__func__);
+			goto err_drm_init_wait;
+		}
 	}
 
 	retval = synaptics_rmi4_get_reg(rmi4_data, true);
