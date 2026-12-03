@@ -1817,6 +1817,7 @@ struct subsys_device *subsys_register(struct subsys_desc *desc)
 
 	subsys->desc = desc;
 	subsys->owner = desc->owner;
+	subsys->restart_level = RESET_SUBSYS_COUPLED;
 	subsys->dev.parent = desc->dev;
 	subsys->dev.bus = &subsys_bus_type;
 	subsys->dev.release = subsys_device_release;

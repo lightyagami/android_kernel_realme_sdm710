@@ -35,10 +35,31 @@ struct compat_ion_handle_data {
 	compat_int_t handle;
 };
 
+struct compat_ion_custom_data {
+	compat_uint_t cmd;
+	compat_ulong_t arg;
+};
+
+struct compat_ion_flush_data {
+	compat_int_t handle;
+	compat_int_t fd;
+	compat_uptr_t vaddr;
+	compat_uint_t offset;
+	compat_uint_t length;
+};
+
 #define COMPAT_ION_IOC_ALLOC	_IOWR(ION_IOC_MAGIC, 0, \
 				      struct compat_ion_old_allocation_data)
 #define COMPAT_ION_IOC_FREE	_IOWR(ION_IOC_MAGIC, 1, \
 				      struct compat_ion_handle_data)
+#define COMPAT_ION_IOC_CUSTOM	_IOWR(ION_IOC_MAGIC, 6, \
+				      struct compat_ion_custom_data)
+#define COMPAT_ION_IOC_CLEAN_CACHES	_IOWR(ION_IOC_MSM_MAGIC, 0, \
+					      struct compat_ion_flush_data)
+#define COMPAT_ION_IOC_INV_CACHES	_IOWR(ION_IOC_MSM_MAGIC, 1, \
+					      struct compat_ion_flush_data)
+#define COMPAT_ION_IOC_CLEAN_INV_CACHES	_IOWR(ION_IOC_MSM_MAGIC, 2, \
+					      struct compat_ion_flush_data)
 
 static int compat_get_ion_allocation_data(
 			struct compat_ion_old_allocation_data __user *data32,
@@ -144,9 +165,66 @@ long compat_ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		return filp->f_op->unlocked_ioctl(filp, ION_IOC_FREE,
 							(unsigned long)data);
 	}
+	case COMPAT_ION_IOC_CUSTOM:
+	{
+		struct compat_ion_custom_data __user *data32 = compat_ptr(arg);
+		struct ion_custom_data __user *data;
+		struct compat_ion_flush_data __user *flush32;
+		struct ion_flush_data __user *flush;
+		compat_uint_t ccmd, off, len;
+		compat_ulong_t carg;
+		compat_int_t h, fd;
+		compat_uptr_t vaddr;
+		unsigned int kcmd;
+		int err;
+
+		err = get_user(ccmd, &data32->cmd);
+		err |= get_user(carg, &data32->arg);
+		if (err)
+			return -EFAULT;
+
+		switch (ccmd) {
+		case COMPAT_ION_IOC_CLEAN_CACHES:
+			kcmd = ION_IOC_CLEAN_CACHES;
+			break;
+		case COMPAT_ION_IOC_INV_CACHES:
+			kcmd = ION_IOC_INV_CACHES;
+			break;
+		case COMPAT_ION_IOC_CLEAN_INV_CACHES:
+			kcmd = ION_IOC_CLEAN_INV_CACHES;
+			break;
+		default:
+			return -ENOIOCTLCMD;
+		}
+
+		flush32 = compat_ptr(carg);
+		data = compat_alloc_user_space(sizeof(*data) + sizeof(*flush));
+		if (!data)
+			return -EFAULT;
+		flush = (struct ion_flush_data __user *)(data + 1);
+
+		err = get_user(h, &flush32->handle);
+		err |= get_user(fd, &flush32->fd);
+		err |= get_user(vaddr, &flush32->vaddr);
+		err |= get_user(off, &flush32->offset);
+		err |= get_user(len, &flush32->length);
+		err |= put_user(h, &flush->handle);
+		err |= put_user(fd, &flush->fd);
+		err |= put_user(compat_ptr(vaddr), &flush->vaddr);
+		err |= put_user(off, &flush->offset);
+		err |= put_user(len, &flush->length);
+		err |= put_user(kcmd, &data->cmd);
+		err |= put_user((unsigned long)flush, &data->arg);
+		if (err)
+			return -EFAULT;
+
+		return filp->f_op->unlocked_ioctl(filp, ION_IOC_CUSTOM,
+						  (unsigned long)data);
+	}
 	case ION_IOC_SHARE:
 	case ION_IOC_MAP:
 	case ION_IOC_IMPORT:
+	case ION_IOC_SYNC:
 	case ION_IOC_ALLOC:
 	case ION_IOC_HEAP_QUERY:
 	case ION_IOC_PREFETCH:

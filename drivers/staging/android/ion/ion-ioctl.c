@@ -4,6 +4,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/dma-buf.h>
 #include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/uaccess.h>
@@ -23,6 +24,7 @@ union ion_ioctl_arg {
 	struct ion_fd_data fd;
 	struct ion_old_allocation_data old_allocation;
 	struct ion_handle_data handle;
+	struct ion_custom_data custom;
 #endif
 };
 
@@ -162,6 +164,52 @@ long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	case ION_IOC_IMPORT:
 		data.fd.handle = data.fd.fd;
 		break;
+	case ION_IOC_SYNC:
+	{
+		struct dma_buf *dmabuf = dma_buf_get(data.fd.fd);
+
+		if (IS_ERR(dmabuf))
+			return PTR_ERR(dmabuf);
+		ret = dma_buf_begin_cpu_access(dmabuf, DMA_BIDIRECTIONAL);
+		if (!ret)
+			ret = dma_buf_end_cpu_access(dmabuf, DMA_BIDIRECTIONAL);
+		dma_buf_put(dmabuf);
+		break;
+	}
+	case ION_IOC_CUSTOM:
+	{
+		struct ion_flush_data flush_data;
+		struct dma_buf *dmabuf;
+		int fd;
+
+		switch (data.custom.cmd) {
+		case ION_IOC_CLEAN_CACHES:
+		case ION_IOC_INV_CACHES:
+		case ION_IOC_CLEAN_INV_CACHES:
+			if (copy_from_user(&flush_data,
+					   (void __user *)data.custom.arg,
+					   sizeof(flush_data)))
+				return -EFAULT;
+			fd = flush_data.fd > 0 ? flush_data.fd : flush_data.handle;
+			dmabuf = dma_buf_get(fd);
+			if (IS_ERR(dmabuf))
+				return PTR_ERR(dmabuf);
+			if (data.custom.cmd == ION_IOC_CLEAN_CACHES) {
+				ret = dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE);
+			} else if (data.custom.cmd == ION_IOC_INV_CACHES) {
+				ret = dma_buf_begin_cpu_access(dmabuf, DMA_FROM_DEVICE);
+			} else {
+				ret = dma_buf_begin_cpu_access(dmabuf, DMA_BIDIRECTIONAL);
+				if (!ret)
+					ret = dma_buf_end_cpu_access(dmabuf, DMA_BIDIRECTIONAL);
+			}
+			dma_buf_put(dmabuf);
+			break;
+		default:
+			return -ENOTTY;
+		}
+		break;
+	}
 #endif
 	default:
 		return -ENOTTY;
