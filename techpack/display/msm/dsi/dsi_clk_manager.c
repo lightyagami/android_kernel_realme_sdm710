@@ -823,6 +823,8 @@ static int dsi_clk_update_link_clk_state(struct dsi_clk_mngr *mngr,
 			rc = mngr->post_clkon_cb(mngr->priv_data, DSI_LINK_CLK,
 				l_type, l_state);
 			if (rc) {
+				dsi_display_link_clk_disable(l_clks, l_type,
+					mngr->dsi_ctrl_count, mngr->master_ndx);
 				DSI_ERR("post link clk on cb failed for type %d\n",
 						l_type);
 				goto error;
@@ -923,8 +925,11 @@ static int dsi_update_clk_state(struct dsi_clk_mngr *mngr,
 
 			rc = dsi_clk_update_link_clk_state(mngr, l_clks,
 				DSI_LINK_HS_CLK, l_state, true);
-			if (rc)
+			if (rc) {
+				dsi_clk_update_link_clk_state(mngr, l_clks,
+					DSI_LINK_LP_CLK, mngr->link_clk_state, false);
 				goto error;
+			}
 		} else {
 			/*
 			 * Two conditions that need to be checked for Link
@@ -1139,6 +1144,7 @@ int dsi_clk_req_state(void *client, enum dsi_clk_type clk,
 	struct dsi_clk_client_info *c = client;
 	struct dsi_clk_mngr *mngr;
 	bool changed = false;
+	u32 old_core_state, old_link_state;
 
 	if (!client || !clk || clk > (DSI_CORE_CLK | DSI_LINK_CLK) ||
 	    state > DSI_CLK_EARLY_GATE) {
@@ -1149,6 +1155,8 @@ int dsi_clk_req_state(void *client, enum dsi_clk_type clk,
 
 	mngr = c->mngr;
 	mutex_lock(&mngr->clk_mutex);
+	old_core_state = c->core_clk_state;
+	old_link_state = c->link_clk_state;
 
 	DSI_DEBUG("[%s]%s: CLK=%d, new_state=%d, core=%d, linkl=%d\n",
 	       mngr->name, c->name, clk, state, c->core_clk_state,
@@ -1224,8 +1232,21 @@ int dsi_clk_req_state(void *client, enum dsi_clk_type clk,
 
 	if (changed) {
 		rc = dsi_recheck_clk_state(mngr);
-		if (rc)
+		if (rc) {
 			DSI_ERR("Failed to adjust clock state rc = %d\n", rc);
+			if (state == DSI_CLK_ON) {
+				/* A rejected vote must not suppress the next enable. */
+				if (clk & DSI_CORE_CLK)
+					c->core_refcount--;
+				if (clk & DSI_LINK_CLK)
+					c->link_refcount--;
+				c->core_clk_state = old_core_state;
+				c->link_clk_state = old_link_state;
+				/* Core clocks may have started before link failed. */
+				if (dsi_recheck_clk_state(mngr))
+					DSI_ERR("Failed to restore previous clock state\n");
+			}
+		}
 	}
 
 	mutex_unlock(&mngr->clk_mutex);

@@ -990,7 +990,7 @@ static void dsi_pll_enable_global_clk(struct mdss_pll_resources *rsc)
 	MDSS_PLL_REG_W(rsc->phy_base, PHY_CMN_CLK_CFG1, (data | BIT(5)));
 }
 
-static int dsi_pll_enable(struct dsi_pll_vco_clk *vco)
+static int dsi_pll_start(struct dsi_pll_vco_clk *vco)
 {
 	int rc;
 	struct mdss_pll_resources *rsc = vco->priv;
@@ -1017,8 +1017,14 @@ static int dsi_pll_enable(struct dsi_pll_vco_clk *vco)
 	/* Check for PLL lock */
 	rc = dsi_pll_10nm_lock_status(rsc);
 	if (rc) {
-		pr_err("PLL(%d) lock failed\n", rsc->index);
-		goto error;
+		/* Undo the start while the PHY registers are still accessible. */
+		MDSS_PLL_REG_W(rsc->phy_base, PHY_CMN_PLL_CNTRL, 0);
+		wmb();
+		dsi_pll_disable_pll_bias(rsc);
+		if (rsc->slave)
+			dsi_pll_disable_pll_bias(rsc->slave);
+		wmb();
+		return rc;
 	}
 
 	rsc->pll_on = true;
@@ -1031,8 +1037,7 @@ static int dsi_pll_enable(struct dsi_pll_vco_clk *vco)
 	if (rsc->slave)
 		MDSS_PLL_REG_W(rsc->slave->phy_base, PHY_CMN_RBUF_CTRL, 0x01);
 
-error:
-	return rc;
+	return 0;
 }
 
 static void dsi_pll_disable_sub(struct mdss_pll_resources *rsc)
@@ -1185,7 +1190,11 @@ static int vco_10nm_prepare(struct clk_hw *hw)
 			pll->vco_current_rate,
 			pll->cached_cfg0, pll->cached_cfg1,
 			pll->cached_outdiv, pll->resource_ref_cnt);
-	rc = dsi_pll_enable(vco);
+	rc = dsi_pll_start(vco);
+	if (rc == -ETIMEDOUT) {
+		/* A transient lock failure during panel blanking is recoverable. */
+		rc = dsi_pll_start(vco);
+	}
 	MDSS_PLL_ATRACE_END("pll_lock");
 	if (rc) {
 		mdss_pll_resource_enable(pll, false);
