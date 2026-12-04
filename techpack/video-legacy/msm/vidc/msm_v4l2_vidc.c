@@ -110,7 +110,51 @@ int msm_v4l2_s_ctrl(struct file *file, void *fh,
 {
 	struct msm_vidc_inst *vidc_inst = get_vidc_inst(file, fh);
 
-	return msm_vidc_s_ctrl((void *)vidc_inst, a);
+	/* The 4.9 OMX ABI numbers the automatic AVC level directly after 5.2. */
+	if (vidc_inst && READ_ONCE(vidc_inst->legacy_streamparm) &&
+	    vidc_inst->session_type == MSM_VIDC_ENCODER &&
+	    a->id == V4L2_CID_MPEG_VIDEO_H264_LEVEL &&
+	    a->value == V4L2_MPEG_VIDEO_H264_LEVEL_5_2 + 1) {
+		struct v4l2_control ctrl = *a;
+
+		ctrl.value = V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN;
+		return msm_vidc_s_ctrl(vidc_inst, &ctrl);
+	}
+	return msm_vidc_s_ctrl(vidc_inst, a);
+}
+
+/* Older OMX clients set the frame interval with VIDIOC_S_PARM. */
+static int msm_v4l2_s_parm(struct file *file, void *fh,
+		struct v4l2_streamparm *parm)
+{
+	struct msm_vidc_inst *inst = get_vidc_inst(file, fh);
+	struct v4l2_fract interval;
+	struct v4l2_control ctrl = { .id = V4L2_CID_MPEG_VIDC_VIDEO_FRAME_RATE };
+	u64 rate;
+	int rc;
+
+	switch (parm->type) {
+	case V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE:
+		interval = parm->parm.output.timeperframe;
+		break;
+	case V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE:
+		interval = parm->parm.capture.timeperframe;
+		break;
+	default:
+		return -EINVAL;
+	}
+	if (!interval.numerator || !interval.denominator)
+		return -EINVAL;
+
+	rate = div_u64((u64)interval.denominator << 16, interval.numerator);
+	if (!rate || rate > S32_MAX)
+		return -ERANGE;
+
+	ctrl.value = rate;
+	rc = msm_vidc_s_ctrl(inst, &ctrl);
+	if (!rc)
+		WRITE_ONCE(inst->legacy_streamparm, true);
+	return rc;
 }
 
 int msm_v4l2_g_ctrl(struct file *file, void *fh,
@@ -118,7 +162,14 @@ int msm_v4l2_g_ctrl(struct file *file, void *fh,
 {
 	struct msm_vidc_inst *vidc_inst = get_vidc_inst(file, fh);
 
-	return msm_vidc_g_ctrl((void *)vidc_inst, a);
+	int rc = msm_vidc_g_ctrl(vidc_inst, a);
+
+	if (!rc && READ_ONCE(vidc_inst->legacy_streamparm) &&
+	    vidc_inst->session_type == MSM_VIDC_ENCODER &&
+	    a->id == V4L2_CID_MPEG_VIDEO_H264_LEVEL &&
+	    a->value == V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN)
+		a->value = V4L2_MPEG_VIDEO_H264_LEVEL_5_2 + 1;
+	return rc;
 }
 
 int msm_v4l2_reqbufs(struct file *file, void *fh,
@@ -237,6 +288,7 @@ const struct v4l2_ioctl_ops msm_v4l2_ioctl_ops = {
 	.vidioc_dqbuf = msm_v4l2_dqbuf,
 	.vidioc_streamon = msm_v4l2_streamon,
 	.vidioc_streamoff = msm_v4l2_streamoff,
+	.vidioc_s_parm = msm_v4l2_s_parm,
 	.vidioc_s_ctrl = msm_v4l2_s_ctrl,
 	.vidioc_g_ctrl = msm_v4l2_g_ctrl,
 	.vidioc_queryctrl = msm_v4l2_queryctrl,

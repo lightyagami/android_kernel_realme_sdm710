@@ -123,6 +123,81 @@ int msm_vidc_enum_fmt(void *instance, struct v4l2_fmtdesc *f)
 }
 EXPORT_SYMBOL(msm_vidc_enum_fmt);
 
+/* Legacy 4.9 OMX encoder control IDs not present in 4.19 headers */
+#define LEGACY_VIDC_CID_FRAME_RATE		(V4L2_CID_MPEG_MSM_VIDC_BASE + 4)
+#define LEGACY_VIDC_CID_IDR_PERIOD		(V4L2_CID_MPEG_MSM_VIDC_BASE + 5)
+#define LEGACY_VIDC_CID_H264_TRANSFORM_8x8	(V4L2_CID_MPEG_MSM_VIDC_BASE + 0x3b)
+#define LEGACY_VIDC_CID_H264_VUI_TIMING_INFO	(V4L2_CID_MPEG_MSM_VIDC_BASE + 0x87)
+
+/* Both ABIs configure the same firmware encoder controls under different IDs. */
+static u32 msm_vidc_control_id(struct msm_vidc_inst *inst, u32 id)
+{
+	if (inst->session_type == MSM_VIDC_ENCODER) {
+		switch (id) {
+		case LEGACY_VIDC_CID_FRAME_RATE:
+			return V4L2_CID_MPEG_VIDC_VIDEO_FRAME_RATE;
+		case V4L2_CID_MPEG_VIDC_VIDEO_NUM_B_FRAMES:
+			return V4L2_CID_MPEG_VIDEO_B_FRAMES;
+		case V4L2_CID_MPEG_VIDC_VIDEO_NUM_P_FRAMES:
+			return V4L2_CID_MPEG_VIDEO_GOP_SIZE;
+		case V4L2_CID_MPEG_VIDC_VIDEO_REQUEST_IFRAME:
+			return V4L2_CID_MPEG_VIDEO_FORCE_KEY_FRAME;
+		case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL:
+			return V4L2_CID_MPEG_VIDEO_BITRATE_MODE;
+		case V4L2_CID_MPEG_VIDC_VIDEO_ROTATION:
+			return V4L2_CID_ROTATE;
+		case V4L2_CID_MPEG_VIDEO_HEADER_MODE:
+			return V4L2_CID_MPEG_VIDEO_PREPEND_SPSPPS_TO_IDR;
+		case LEGACY_VIDC_CID_H264_TRANSFORM_8x8:
+			return V4L2_CID_MPEG_VIDEO_H264_8X8_TRANSFORM;
+		case LEGACY_VIDC_CID_H264_VUI_TIMING_INFO:
+			return V4L2_CID_MPEG_VIDC_VIDEO_VUI_TIMING_INFO;
+		}
+	}
+	return id;
+}
+
+static int msm_vidc_map_legacy_rc_to_native(int val)
+{
+	switch (val) {
+	case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_VBR_VFR:
+	case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_VBR_CFR:
+		return V4L2_MPEG_VIDEO_BITRATE_MODE_VBR;
+	case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_CBR_VFR:
+		return V4L2_MPEG_VIDEO_BITRATE_MODE_CBR_VFR;
+	case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_CBR_CFR:
+		return V4L2_MPEG_VIDEO_BITRATE_MODE_CBR;
+	case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_MBR_CFR:
+		return V4L2_MPEG_VIDEO_BITRATE_MODE_MBR;
+	case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_MBR_VFR:
+		return V4L2_MPEG_VIDEO_BITRATE_MODE_MBR_VFR;
+	case V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_CQ:
+		return V4L2_MPEG_VIDEO_BITRATE_MODE_CQ;
+	default:
+		return -EINVAL;
+	}
+}
+
+static int msm_vidc_map_native_rc_to_legacy(int val)
+{
+	switch (val) {
+	case V4L2_MPEG_VIDEO_BITRATE_MODE_VBR:
+		return V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_VBR_CFR;
+	case V4L2_MPEG_VIDEO_BITRATE_MODE_CBR:
+		return V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_CBR_CFR;
+	case V4L2_MPEG_VIDEO_BITRATE_MODE_MBR:
+		return V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_MBR_CFR;
+	case V4L2_MPEG_VIDEO_BITRATE_MODE_CBR_VFR:
+		return V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_CBR_VFR;
+	case V4L2_MPEG_VIDEO_BITRATE_MODE_MBR_VFR:
+		return V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_MBR_VFR;
+	case V4L2_MPEG_VIDEO_BITRATE_MODE_CQ:
+		return V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_CQ;
+	default:
+		return V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_VBR_CFR;
+	}
+}
+
 int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *q_ctrl)
 {
 	int rc = 0;
@@ -135,7 +210,18 @@ int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *q_ctrl)
 		return -EINVAL;
 	}
 
-	ctrl = v4l2_ctrl_find(&inst->ctrl_handler, q_ctrl->id);
+	if (inst->session_type == MSM_VIDC_ENCODER &&
+	    q_ctrl->id == LEGACY_VIDC_CID_IDR_PERIOD) {
+		q_ctrl->minimum = 1;
+		q_ctrl->maximum = INT_MAX;
+		q_ctrl->default_value = 1;
+		q_ctrl->step = 1;
+		q_ctrl->flags = 0;
+		return 0;
+	}
+
+	ctrl = v4l2_ctrl_find(&inst->ctrl_handler,
+			msm_vidc_control_id(inst, q_ctrl->id));
 	if (!ctrl) {
 		s_vpr_e(inst->sid, "%s: get_ctrl failed for id %d\n",
 			__func__, q_ctrl->id);
@@ -250,11 +336,59 @@ EXPORT_SYMBOL(msm_vidc_g_fmt);
 int msm_vidc_s_ctrl(void *instance, struct v4l2_control *control)
 {
 	struct msm_vidc_inst *inst = instance;
+	struct v4l2_control native;
+	int rc;
 
 	if (!inst || !control)
 		return -EINVAL;
 
-	return msm_comm_s_ctrl(instance, control);
+	if (inst->session_type == MSM_VIDC_ENCODER) {
+		if (control->id == LEGACY_VIDC_CID_IDR_PERIOD)
+			return 0;
+		if (control->id == V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL) {
+			native = *control;
+			if (control->value ==
+			    V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL_OFF) {
+				native.id = V4L2_CID_MPEG_VIDEO_FRAME_RC_ENABLE;
+				native.value = 0;
+				return msm_comm_s_ctrl(inst, &native);
+			}
+			rc = msm_vidc_map_legacy_rc_to_native(control->value);
+			if (rc < 0)
+				return rc;
+			native.id = V4L2_CID_MPEG_VIDEO_BITRATE_MODE;
+			native.value = rc;
+			return msm_comm_s_ctrl(inst, &native);
+		}
+		if (control->id == V4L2_CID_MPEG_VIDC_VIDEO_ROTATION) {
+			native = *control;
+			native.id = V4L2_CID_ROTATE;
+			switch (control->value) {
+			case V4L2_CID_MPEG_VIDC_VIDEO_ROTATION_NONE:
+				native.value = 0;
+				break;
+			case V4L2_CID_MPEG_VIDC_VIDEO_ROTATION_90:
+				native.value = 90;
+				break;
+			case V4L2_CID_MPEG_VIDC_VIDEO_ROTATION_180:
+				native.value = 180;
+				break;
+			case V4L2_CID_MPEG_VIDC_VIDEO_ROTATION_270:
+				native.value = 270;
+				break;
+			default:
+				return -EINVAL;
+			}
+			return msm_comm_s_ctrl(inst, &native);
+		}
+	}
+
+	native = *control;
+	native.id = msm_vidc_control_id(inst, control->id);
+	rc = msm_comm_s_ctrl(inst, &native);
+	if (!rc)
+		control->value = native.value;
+	return rc;
 }
 EXPORT_SYMBOL(msm_vidc_s_ctrl);
 
@@ -267,11 +401,29 @@ int msm_vidc_g_ctrl(void *instance, struct v4l2_control *control)
 	if (!inst || !control)
 		return -EINVAL;
 
-	ctrl = v4l2_ctrl_find(&inst->ctrl_handler, control->id);
+	if (inst->session_type == MSM_VIDC_ENCODER &&
+	    control->id == LEGACY_VIDC_CID_IDR_PERIOD) {
+		control->value = 1;
+		return 0;
+	}
+
+	ctrl = v4l2_ctrl_find(&inst->ctrl_handler,
+			msm_vidc_control_id(inst, control->id));
 	if (ctrl) {
 		rc = try_get_ctrl_for_instance(inst, ctrl);
-		if (!rc)
+		if (!rc) {
 			control->value = ctrl->val;
+			if (inst->session_type == MSM_VIDC_ENCODER) {
+				if (control->id ==
+				    V4L2_CID_MPEG_VIDC_VIDEO_RATE_CONTROL)
+					control->value =
+						msm_vidc_map_native_rc_to_legacy(
+							ctrl->val);
+				else if (control->id ==
+					 V4L2_CID_MPEG_VIDC_VIDEO_ROTATION)
+					control->value = ctrl->val / 90;
+			}
+		}
 	}
 
 	return rc;

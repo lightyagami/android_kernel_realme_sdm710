@@ -510,6 +510,7 @@ struct msm_vidc_inst {
 	struct mutex sync_lock, lock;
 	struct msm_vidc_core *core;
 	enum session_type session_type;
+	bool legacy_streamparm;
 	void *session;
 	u32 sid;
 	struct session_prop prop;

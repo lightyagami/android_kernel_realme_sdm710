@@ -1439,6 +1439,9 @@ static int msm_vidc_comm_update_ctrl(struct msm_vidc_inst *inst,
 	int rc = 0;
 	bool is_menu = false;
 
+	u32 maximum = cap->max;
+	u32 skip_mask;
+
 	ctrl = v4l2_ctrl_find(&inst->ctrl_handler, id);
 	if (!ctrl) {
 		s_vpr_e(inst->sid,
@@ -1453,8 +1456,17 @@ static int msm_vidc_comm_update_ctrl(struct msm_vidc_inst *inst,
 	 * For menu controls the step value is interpreted
 	 * as a menu_skip_mask.
 	 */
-	rc = v4l2_ctrl_modify_range(ctrl, cap->min, cap->max,
-			is_menu ? ctrl->menu_skip_mask : cap->step_size,
+	skip_mask = ctrl->menu_skip_mask;
+	if (inst->session_type == MSM_VIDC_ENCODER &&
+	    id == V4L2_CID_MPEG_VIDEO_H264_LEVEL &&
+	    maximum < V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN) {
+		/* Keep automatic selection available above the supported levels. */
+		skip_mask = GENMASK(V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN - 1, 0) &
+			~GENMASK(maximum, 0);
+		maximum = V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN;
+	}
+	rc = v4l2_ctrl_modify_range(ctrl, cap->min, maximum,
+			is_menu ? skip_mask : cap->step_size,
 			cap->default_value);
 	if (rc) {
 		s_vpr_e(inst->sid,
