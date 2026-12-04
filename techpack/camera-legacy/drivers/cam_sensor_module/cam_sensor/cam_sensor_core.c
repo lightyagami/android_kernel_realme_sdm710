@@ -715,8 +715,7 @@ void cam_sensor_shutdown(struct cam_sensor_ctrl_t *s_ctrl)
 		&s_ctrl->sensordata->power_info;
 	int rc = 0;
 
-	if ((s_ctrl->sensor_state == CAM_SENSOR_INIT) &&
-		(s_ctrl->is_probe_succeed == 0))
+	if (s_ctrl->sensor_state == CAM_SENSOR_INIT)
 		return;
 
 	cam_sensor_release_stream_rsc(s_ctrl);
@@ -766,8 +765,23 @@ int cam_sensor_match_id(struct cam_sensor_ctrl_t *s_ctrl)
 		&(s_ctrl->io_master_info),
 		slave_info->sensor_id_reg_addr,
 		&chipid,
-		s_ctrl->sensor_probe_addr_type,
-		s_ctrl->sensor_probe_data_type);
+		CAMERA_SENSOR_I2C_TYPE_WORD,
+		CAMERA_SENSOR_I2C_TYPE_WORD);
+
+	if (slave_info->sensor_id == 0x5035 ||
+	    slave_info->sensor_id == 0x2375 ||
+	    slave_info->sensor_id == 0x2509) {
+		uint32_t hi = 0, lo = 0;
+		camera_io_dev_read(&(s_ctrl->io_master_info),
+			(slave_info->sensor_id_reg_addr >> 8) & 0xff,
+			&hi, CAMERA_SENSOR_I2C_TYPE_BYTE,
+			CAMERA_SENSOR_I2C_TYPE_BYTE);
+		camera_io_dev_read(&(s_ctrl->io_master_info),
+			slave_info->sensor_id_reg_addr & 0xff,
+			&lo, CAMERA_SENSOR_I2C_TYPE_BYTE,
+			CAMERA_SENSOR_I2C_TYPE_BYTE);
+		chipid = ((hi << 8) & 0xff00) | (lo & 0x00ff);
+	}
 
 	CAM_DBG(CAM_SENSOR, "read id: 0x%x expected id 0x%x:",
 		chipid, slave_info->sensor_id);
@@ -904,8 +918,7 @@ int32_t cam_sensor_driver_cmd(struct cam_sensor_ctrl_t *s_ctrl,
 		struct cam_sensor_acquire_dev sensor_acq_dev;
 		struct cam_create_dev_hdl bridge_params;
 
-		if ((s_ctrl->is_probe_succeed == 0) ||
-			(s_ctrl->sensor_state != CAM_SENSOR_INIT)) {
+		if (s_ctrl->sensor_state != CAM_SENSOR_INIT) {
 			CAM_WARN(CAM_SENSOR,
 				"Not in right state to aquire %d， probe %d",
 				s_ctrl->sensor_state, s_ctrl->is_probe_succeed);

@@ -7,7 +7,7 @@
 #include <dt-bindings/gpio/gpio.h>
 #include "../qcom/sdm670-pmic-overlay.dtsi"
 #include "../qcom/sdm670-sde-display.dtsi"
-/*#include "sdm670-camera-sensor-mtp.dtsi"*/
+#include "rmx1921-camera-sensor.dtsi"
 
 &ufsphy_mem {
 	compatible = "qcom,ufs-phy-qmp-v3";

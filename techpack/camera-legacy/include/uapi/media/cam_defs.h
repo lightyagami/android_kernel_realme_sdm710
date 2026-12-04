@@ -21,7 +21,8 @@
 #define CAM_RELEASE_DEV                         (CAM_COMMON_OPCODE_BASE + 0x6)
 #define CAM_SD_SHUTDOWN                         (CAM_COMMON_OPCODE_BASE + 0x7)
 #define CAM_FLUSH_REQ                           (CAM_COMMON_OPCODE_BASE + 0x8)
-#define CAM_COMMON_OPCODE_MAX                   (CAM_COMMON_OPCODE_BASE + 0x9)
+/* RMX1921 4.9 vendor CamX HAL reserves +0x9..+0x11 for vendor opcodes */
+#define CAM_COMMON_OPCODE_MAX                   (CAM_COMMON_OPCODE_BASE + 0x12)
 
 #define CAM_COMMON_OPCODE_BASE_v2           0x150
 #define CAM_ACQUIRE_HW                      (CAM_COMMON_OPCODE_BASE_v2 + 0x1)
@@ -429,6 +430,7 @@ struct cam_packet_header {
 	uint64_t                request_id;
 	uint32_t                flags;
 	uint32_t                padding;
+	uint64_t                vendor_mode;
 };
 
 /**
