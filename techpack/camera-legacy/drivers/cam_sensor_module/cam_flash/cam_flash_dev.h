@@ -198,6 +198,7 @@ struct cam_flash_ctrl {
 	enum   cam_flash_state              flash_state;
 	uint8_t                             flash_type;
 	bool                                is_regulator_enabled;
+	const char                         *flash_name;
 	struct cam_flash_func_tbl           func_tbl;
 	struct led_trigger           *flash_trigger[CAM_FLASH_MAX_LED_TRIGGERS];
 	struct led_trigger           *torch_trigger[CAM_FLASH_MAX_LED_TRIGGERS];
@@ -216,6 +217,8 @@ int cam_flash_i2c_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg);
 int cam_flash_pmic_gpio_apply_setting(
 	struct cam_flash_ctrl *fctrl, uint64_t req_id);
 int cam_flash_i2c_apply_setting(struct cam_flash_ctrl *fctrl, uint64_t req_id);
+int cam_flash_on(struct cam_flash_ctrl *fctrl,
+	struct cam_flash_frame_setting *flash_data, int mode);
 int cam_flash_off(struct cam_flash_ctrl *fctrl);
 int cam_flash_pmic_gpio_power_ops(struct cam_flash_ctrl *fctrl,
 	bool regulator_enable);

@@ -4,10 +4,143 @@
  */
 
 #include <linux/module.h>
+#include <linux/proc_fs.h>
 #include "cam_flash_dev.h"
 #include "cam_flash_soc.h"
 #include "cam_flash_core.h"
 #include "cam_common_util.h"
+
+static struct cam_flash_ctrl *vendor_flash_ctrl[2];
+static int vendor_flash_mode;
+static int vendor_pre_flash_mode;
+
+static int vendor_flash_on_off(int is_back_flash)
+{
+	struct cam_flash_frame_setting flash_data;
+	struct cam_flash_ctrl *fctrl;
+	int i, flash_index = 0, rc = 0;
+
+	memset(&flash_data, 0, sizeof(flash_data));
+	for (i = 0; i < 2; i++) {
+		if (vendor_flash_ctrl[i] && vendor_flash_ctrl[i]->flash_name) {
+			if (!strcmp(vendor_flash_ctrl[i]->flash_name, "pmic0") &&
+			    is_back_flash == 1) {
+				flash_index = i;
+				break;
+			} else if (!strcmp(vendor_flash_ctrl[i]->flash_name, "pmic1") &&
+				   is_back_flash == 0) {
+				flash_index = i;
+				break;
+			}
+		}
+	}
+
+	fctrl = vendor_flash_ctrl[flash_index];
+	if (!fctrl)
+		return -EINVAL;
+
+	if (vendor_pre_flash_mode == vendor_flash_mode)
+		return 0;
+	if (vendor_pre_flash_mode == 5 && vendor_flash_mode == 0)
+		return 0;
+
+	vendor_pre_flash_mode = vendor_flash_mode;
+
+	mutex_lock(&fctrl->flash_mutex);
+	switch (vendor_flash_mode) {
+	case 0:
+		cam_flash_off(fctrl);
+		if (fctrl->is_regulator_enabled && fctrl->func_tbl.power_ops)
+			fctrl->func_tbl.power_ops(fctrl, false);
+		fctrl->flash_state = CAM_FLASH_STATE_INIT;
+		break;
+	case 1:
+		if (fctrl->flash_num_sources >= 2) {
+			flash_data.led_current_ma[0] = 60;
+			flash_data.led_current_ma[1] = 60;
+		} else {
+			flash_data.led_current_ma[0] = 100;
+			flash_data.led_current_ma[1] = 100;
+		}
+		rc = cam_flash_on(fctrl, &flash_data, 0);
+		break;
+	case 2:
+		flash_data.led_current_ma[0] = 1000;
+		flash_data.led_current_ma[1] = 1000;
+		rc = cam_flash_on(fctrl, &flash_data, 1);
+		break;
+	case 3:
+		if (!is_back_flash) {
+			flash_data.led_current_ma[0] = 150;
+			flash_data.led_current_ma[1] = 150;
+		} else {
+			flash_data.led_current_ma[0] = 50;
+			flash_data.led_current_ma[1] = 50;
+		}
+		rc = cam_flash_on(fctrl, &flash_data, 0);
+		break;
+	default:
+		break;
+	}
+	mutex_unlock(&fctrl->flash_mutex);
+	return rc;
+}
+
+static ssize_t flash_proc_write(struct file *filp, const char __user *buff,
+				size_t len, loff_t *data)
+{
+	char buf[8] = {0};
+	unsigned long mode_idx = 0;
+	int is_back_flash;
+	size_t copy_len = len > sizeof(buf) - 1 ? sizeof(buf) - 1 : len;
+
+	if (copy_from_user(buf, buff, copy_len))
+		return -EFAULT;
+
+	if (kstrtoul(strim(buf), 10, &mode_idx))
+		return -EINVAL;
+
+	if (mode_idx == 23 || mode_idx == 20) {
+		vendor_flash_mode = mode_idx - 20;
+		is_back_flash = 0;
+	} else {
+		vendor_flash_mode = mode_idx;
+		is_back_flash = 1;
+	}
+
+	vendor_flash_on_off(is_back_flash);
+	return len;
+}
+
+static ssize_t flash_proc_read(struct file *filp, char __user *buff,
+			       size_t len, loff_t *data)
+{
+	char value[4];
+	int n = scnprintf(value, sizeof(value), "%d", vendor_flash_mode);
+
+	return simple_read_from_buffer(buff, len, data, value, n);
+}
+
+static const struct file_operations vendor_flash_proc_fops = {
+	.owner = THIS_MODULE,
+	.read = flash_proc_read,
+	.write = flash_proc_write,
+};
+
+static void vendor_flash_proc_init(struct cam_flash_ctrl *fctrl)
+{
+	char proc_flash[16] = "qcom_flash";
+
+	if (fctrl->soc_info.index > 0)
+		scnprintf(proc_flash, sizeof(proc_flash), "qcom_flash%u",
+			  fctrl->soc_info.index);
+
+	if (!proc_create_data(proc_flash, 0666, NULL, &vendor_flash_proc_fops, NULL))
+		CAM_ERR(CAM_FLASH, "Couldn't create %s proc entry", proc_flash);
+
+	if (fctrl->soc_info.index < 2 && !vendor_flash_ctrl[fctrl->soc_info.index])
+		vendor_flash_ctrl[fctrl->soc_info.index] = fctrl;
+}
 
 static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 		void *arg, struct cam_flash_private_soc *soc_private)
@@ -551,6 +684,7 @@ static int32_t cam_flash_platform_probe(struct platform_device *pdev)
 
 	fctrl->flash_state = CAM_FLASH_STATE_INIT;
 	fctrl->open_cnt = 0;
+	vendor_flash_proc_init(fctrl);
 	CAM_DBG(CAM_FLASH, "Probe success");
 	return rc;
 

@@ -597,6 +597,14 @@ static int cam_flash_low(
 		return -EINVAL;
 	}
 
+	if (!flash_ctrl->is_regulator_enabled && flash_ctrl->func_tbl.power_ops) {
+		rc = flash_ctrl->func_tbl.power_ops(flash_ctrl, true);
+		if (rc) {
+			CAM_ERR(CAM_FLASH, "Enable Regulator Failed rc = %d", rc);
+			return rc;
+		}
+	}
+
 	for (i = 0; i < flash_ctrl->flash_num_sources; i++)
 		if (flash_ctrl->flash_trigger[i])
 			cam_res_mgr_led_trigger_event(
@@ -622,6 +630,14 @@ static int cam_flash_high(
 		return -EINVAL;
 	}
 
+	if (!flash_ctrl->is_regulator_enabled && flash_ctrl->func_tbl.power_ops) {
+		rc = flash_ctrl->func_tbl.power_ops(flash_ctrl, true);
+		if (rc) {
+			CAM_ERR(CAM_FLASH, "Enable Regulator Failed rc = %d", rc);
+			return rc;
+		}
+	}
+
 	for (i = 0; i < flash_ctrl->torch_num_sources; i++)
 		if (flash_ctrl->torch_trigger[i])
 			cam_res_mgr_led_trigger_event(
@@ -634,6 +650,16 @@ static int cam_flash_high(
 		CAM_ERR(CAM_FLASH, "Fire Flash Failed: %d", rc);
 
 	return rc;
+}
+
+int cam_flash_on(struct cam_flash_ctrl *flash_ctrl,
+	struct cam_flash_frame_setting *flash_data, int mode)
+{
+	if (mode == 0)
+		return cam_flash_low(flash_ctrl, flash_data);
+	else if (mode == 1)
+		return cam_flash_high(flash_ctrl, flash_data);
+	return -EINVAL;
 }
 
 static int cam_flash_i2c_delete_req(struct cam_flash_ctrl *fctrl,

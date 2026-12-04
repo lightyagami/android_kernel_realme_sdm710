@@ -227,6 +227,7 @@ int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 		goto release_soc_res;
 	}
 	of_node = fctrl->pdev->dev.of_node;
+	of_property_read_string(of_node, "qcom,flash-name", &fctrl->flash_name);
 
 	rc = cam_soc_util_get_dt_properties(soc_info);
 	if (rc) {
