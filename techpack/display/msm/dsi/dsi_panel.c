@@ -4596,6 +4596,8 @@ int dsi_panel_disable(struct dsi_panel *panel)
 			rc = 0;
 		}
 	}
+	/* Panel power-off resets fingerprint high-brightness mode. */
+	panel->is_hbm_enabled = false;
 	panel->panel_initialized = false;
 	panel->power_mode = SDE_MODE_DPMS_OFF;
 
