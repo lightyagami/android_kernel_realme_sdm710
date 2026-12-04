@@ -93,8 +93,14 @@ static int oppo_fod_apply_hbm(int mode)
 		return -ENODEV;
 
 	mutex_lock(&display->display_lock);
+	if (!display->panel->panel_initialized ||
+	    display->panel->power_mode == SDE_MODE_DPMS_OFF) {
+		mutex_unlock(&display->display_lock);
+		return -EAGAIN;
+	}
+
 	rc = dsi_display_clk_ctrl(display->dsi_clk_handle,
-			DSI_ALL_CLKS, DSI_CLK_ON);
+			DSI_CORE_CLK, DSI_CLK_ON);
 	if (rc) {
 		pr_err("oppo_fod: failed to enable dsi clks, rc=%d\n", rc);
 		mutex_unlock(&display->display_lock);
@@ -104,7 +110,7 @@ static int oppo_fod_apply_hbm(int mode)
 	rc = dsi_panel_set_hbm(display->panel, mode);
 
 	dsi_display_clk_ctrl(display->dsi_clk_handle,
-			DSI_ALL_CLKS, DSI_CLK_OFF);
+			DSI_CORE_CLK, DSI_CLK_OFF);
 	mutex_unlock(&display->display_lock);
 	return rc;
 }
