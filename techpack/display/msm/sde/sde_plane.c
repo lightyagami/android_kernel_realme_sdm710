@@ -2878,6 +2878,7 @@ static void _sde_plane_map_prop_to_dirty_bits(void)
 
 	/* no special action required */
 	plane_prop_array[PLANE_PROP_INFO] =
+	plane_prop_array[PLANE_PROP_CUSTOM] =
 	plane_prop_array[PLANE_PROP_ALPHA] =
 	plane_prop_array[PLANE_PROP_INPUT_FENCE] =
 	plane_prop_array[PLANE_PROP_BLEND_OP] = 0;
@@ -3599,6 +3600,9 @@ static void _sde_plane_install_properties(struct drm_plane *plane,
 
 	msm_property_install_range(&psde->property_info, "zpos",
 		0x0, 0, zpos_max, zpos_def, PLANE_PROP_ZPOS);
+
+	msm_property_install_range(&psde->property_info, "PLANE_CUST",
+		0x0, 0, INT_MAX, 0, PLANE_PROP_CUSTOM);
 
 	msm_property_install_range(&psde->property_info, "alpha",
 		0x0, 0, 255, 255, PLANE_PROP_ALPHA);
@@ -4718,4 +4722,15 @@ clean_plane:
 	kfree(psde);
 exit:
 	return ERR_PTR(ret);
+}
+
+int sde_plane_check_fingerprint_layer(const struct drm_plane_state *drm_state)
+{
+	struct sde_plane_state *pstate;
+
+	if (!drm_state)
+		return 0;
+
+	pstate = to_sde_plane_state(drm_state);
+	return sde_plane_get_property(pstate, PLANE_PROP_CUSTOM);
 }

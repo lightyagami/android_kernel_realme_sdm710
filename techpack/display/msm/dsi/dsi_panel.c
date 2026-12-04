@@ -734,6 +734,8 @@ error:
 	return rc;
 }
 
+extern bool oppo_fod_dc_dimming_active(u32 bl_lvl);
+
 int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 {
 	int rc = 0;
@@ -745,10 +747,10 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	panel->last_bl_lvl = bl_lvl;
 	if (panel->is_hbm_enabled && bl_lvl != 0)
 		return 0;
+	if (oppo_fod_dc_dimming_active(bl_lvl))
+		bl_lvl = 260;
 
 	DSI_DEBUG("backlight type:%d lvl:%d\n", bl->type, bl_lvl);
-	pr_err_once("DISP_DBG: dsi_panel_set_backlight type=%d lvl=%u\n",
-		    bl->type, bl_lvl);
 	switch (bl->type) {
 	case DSI_BACKLIGHT_WLED:
 		rc = backlight_device_set_brightness(bl->raw_bd, bl_lvl);
@@ -1839,6 +1841,13 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-hbm-on-command",
 	"qcom,mdss-dsi-hbm-off-command",
 	"qcom,mdss-dsi-normal-hbm-on-command",
+	"qcom,mdss-dsi-aod-high-mode-command",
+	"qcom,mdss-dsi-aod-low-mode-command",
+	"qcom,mdss-dsi-seed-off-command",
+	"qcom,mdss-dsi-seed-0-command",
+	"qcom,mdss-dsi-seed-1-command",
+	"qcom,mdss-dsi-seed-srgb-command",
+	"qcom,mdss-dsi-seed-dcip3-command",
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -1868,6 +1877,13 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-hbm-on-command-state",
 	"qcom,mdss-dsi-hbm-off-command-state",
 	"qcom,mdss-dsi-normal-hbm-on-command-state",
+	"qcom,mdss-dsi-aod-high-mode-command-state",
+	"qcom,mdss-dsi-aod-low-mode-command-state",
+	"qcom,mdss-dsi-seed-off-command-state",
+	"qcom,mdss-dsi-seed-0-command-state",
+	"qcom,mdss-dsi-seed-1-command-state",
+	"qcom,mdss-dsi-seed-srgb-command-state",
+	"qcom,mdss-dsi-seed-dcip3-command-state",
 };
 
 int dsi_panel_set_hbm(struct dsi_panel *panel, int mode)
@@ -1899,6 +1915,24 @@ int dsi_panel_set_hbm(struct dsi_panel *panel, int mode)
 	return rc;
 }
 EXPORT_SYMBOL(dsi_panel_set_hbm);
+
+int dsi_panel_send_custom_cmd(struct dsi_panel *panel, enum dsi_cmd_set_type type)
+{
+	int rc;
+
+	if (!panel)
+		return -EINVAL;
+
+	mutex_lock(&panel->panel_lock);
+	if (!panel->panel_initialized) {
+		mutex_unlock(&panel->panel_lock);
+		return -EAGAIN;
+	}
+	rc = dsi_panel_tx_cmd_set(panel, type);
+	mutex_unlock(&panel->panel_lock);
+	return rc;
+}
+EXPORT_SYMBOL(dsi_panel_send_custom_cmd);
 
 static int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
 {

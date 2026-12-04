@@ -1517,6 +1517,9 @@ static void _sde_crtc_blend_setup_mixer(struct drm_crtc *crtc,
 		for (i = 0; i < cstate->num_dim_layers; i++)
 			_sde_crtc_setup_dim_layer_cfg(crtc, sde_crtc,
 					mixer, &cstate->dim_layer[i]);
+		if (cstate->fingerprint_dim_layer)
+			_sde_crtc_setup_dim_layer_cfg(crtc, sde_crtc,
+					mixer, cstate->fingerprint_dim_layer);
 	}
 
 	_sde_crtc_program_lm_output_roi(crtc);
@@ -3820,6 +3823,7 @@ static struct drm_crtc_state *sde_crtc_duplicate_state(struct drm_crtc *crtc)
 
 	/* clear destination scaler dirty bit */
 	cstate->ds_dirty = false;
+	cstate->fingerprint_dim_layer = NULL;
 
 	/* duplicate base helper */
 	__drm_atomic_helper_crtc_duplicate_state(crtc, &cstate->base);
@@ -4745,6 +4749,88 @@ static int _sde_crtc_check_get_pstates(struct drm_crtc *crtc,
 	return rc;
 }
 
+extern bool oppo_fod_hbm_active(void);
+extern bool oppo_fod_dimlayer_enabled(void);
+extern int oppo_fod_get_dim_alpha(void);
+
+static void sde_crtc_onscreenfinger_atomic_check(struct drm_crtc_state *state,
+		struct sde_kms *kms, struct sde_crtc_state *cstate,
+		struct drm_display_mode *mode, struct plane_state *pstates,
+		int cnt)
+{
+	struct sde_hw_dim_layer *dim_layer;
+	int i, zpos = INT_MAX, max_stage = 0, alpha;
+	int fp_index = -1, fppressed_index = -1, aod_index = -1;
+
+	cstate->fingerprint_dim_layer = NULL;
+
+	if (!oppo_fod_dimlayer_enabled() || cnt <= 0 || !mode)
+		return;
+
+	if (cstate->num_dim_layers >= SDE_MAX_DIM_LAYERS)
+		return;
+
+	alpha = oppo_fod_get_dim_alpha();
+	if (alpha <= 0)
+		return;
+
+	for (i = 0; i < cnt; i++) {
+		int cust = sde_plane_check_fingerprint_layer(pstates[i].drm_pstate);
+
+		if (pstates[i].stage > max_stage)
+			max_stage = pstates[i].stage;
+		if (cust == 1)
+			fp_index = i;
+		else if (cust == 2)
+			fppressed_index = i;
+		else if (cust == 3)
+			aod_index = i;
+	}
+
+	if (aod_index >= 0 && zpos > pstates[aod_index].stage)
+		zpos = pstates[aod_index].stage;
+	if (fppressed_index >= 0 && zpos > pstates[fppressed_index].stage)
+		zpos = pstates[fppressed_index].stage;
+	if (fp_index >= 0 && zpos > pstates[fp_index].stage)
+		zpos = pstates[fp_index].stage;
+
+	if (zpos == INT_MAX) {
+		if (!oppo_fod_hbm_active()) {
+			/* DC dimming: dim all planes uniformly */
+			zpos = max_stage + 1;
+		} else {
+			/*
+			 * FOD HBM without PLANE_CUST: place dim layer directly
+			 * below the topmost plane (UdfpsControllerOverlay).
+			 */
+			if (cnt < 2)
+				return;
+			zpos = max_stage;
+		}
+	}
+
+	if ((max_stage + 1) >= (SDE_STAGE_MAX - SDE_STAGE_0))
+		return;
+
+	if ((zpos + SDE_STAGE_0) >= kms->catalog->mixer[0].sblk->maxblendstages)
+		return;
+
+	for (i = 0; i < cnt; i++) {
+		if (pstates[i].stage >= zpos)
+			pstates[i].stage++;
+	}
+
+	dim_layer = &cstate->dim_layer[cstate->num_dim_layers];
+	dim_layer->flags = SDE_DRM_DIM_LAYER_INCLUSIVE;
+	dim_layer->stage = zpos + SDE_STAGE_0;
+	dim_layer->rect.x = 0;
+	dim_layer->rect.y = 0;
+	dim_layer->rect.w = mode->hdisplay;
+	dim_layer->rect.h = mode->vdisplay;
+	dim_layer->color_fill = (struct sde_mdss_color) { 0, 0, 0, alpha };
+	cstate->fingerprint_dim_layer = dim_layer;
+}
+
 static int _sde_crtc_check_zpos(struct drm_crtc_state *state,
 		struct sde_crtc *sde_crtc,
 		struct plane_state *pstates,
@@ -4782,6 +4868,9 @@ static int _sde_crtc_check_zpos(struct drm_crtc_state *state,
 			pstates[i].stage = z_pos;
 		}
 	}
+
+	sde_crtc_onscreenfinger_atomic_check(state, kms, cstate, mode,
+			pstates, cnt);
 
 	z_pos = -1;
 	for (i = 0; i < cnt; i++) {

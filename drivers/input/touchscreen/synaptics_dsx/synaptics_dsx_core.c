@@ -4557,6 +4557,8 @@ exit:
 }
 EXPORT_SYMBOL(synaptics_rmi4_new_function);
 
+static struct synaptics_rmi4_data *g_synaptics_rmi4_data;
+
 static int synaptics_rmi4_probe(struct platform_device *pdev)
 {
 	int retval = 0;
@@ -4761,6 +4763,8 @@ static void synaptics_rmi4_defer_probe(struct work_struct *work)
 		goto err_enable_irq;
 	}
 
+	g_synaptics_rmi4_data = rmi4_data;
+
 	if (vir_button_map->nbuttons) {
 		rmi4_data->board_prop_dir = kobject_create_and_add(
 				"board_properties", NULL);
@@ -4888,12 +4892,38 @@ err_drm_init_wait:
 	kfree(rmi4_data);
 }
 
+int synaptics_dsx_set_dt2w(bool enable)
+{
+	struct synaptics_rmi4_data *rmi4_data = g_synaptics_rmi4_data;
+
+	if (!rmi4_data)
+		return -ENODEV;
+
+	if (rmi4_data->f11_wakeup_gesture || rmi4_data->f12_wakeup_gesture) {
+		rmi4_data->enable_wakeup_gesture = enable;
+		return 0;
+	}
+	return -EOPNOTSUPP;
+}
+EXPORT_SYMBOL(synaptics_dsx_set_dt2w);
+
+bool synaptics_dsx_get_dt2w(void)
+{
+	struct synaptics_rmi4_data *rmi4_data = g_synaptics_rmi4_data;
+
+	return rmi4_data ? rmi4_data->enable_wakeup_gesture : false;
+}
+EXPORT_SYMBOL(synaptics_dsx_get_dt2w);
+
 static int synaptics_rmi4_remove(struct platform_device *pdev)
 {
 	unsigned char attr_count;
 	struct synaptics_rmi4_data *rmi4_data = platform_get_drvdata(pdev);
 	const struct synaptics_dsx_board_data *bdata =
 			rmi4_data->hw_if->board_data;
+
+	if (g_synaptics_rmi4_data == rmi4_data)
+		g_synaptics_rmi4_data = NULL;
 
 #ifdef FB_READY_RESET
 	cancel_work_sync(&rmi4_data->reset_work);

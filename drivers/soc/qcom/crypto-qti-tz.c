@@ -78,9 +78,6 @@ int crypto_qti_program_key(struct crypto_vops_qti_entry *ice_entry,
 	if (err)
 		pr_err("%s:SCM call Error: 0x%x slot %d\n",
 				__func__, err, slot);
-	else
-		pr_err_once("ICE_DBG: crypto_qti_program_key OK slot=%d smc=0x%x\n",
-			    slot, smc_id);
 
 	qtee_shmbridge_free_shm(&shm);
 
