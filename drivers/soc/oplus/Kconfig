@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config OPLUS_FEATURE_OPROJECT
+	bool "OPLUS/OPPO project version procfs (/proc/oppoVersion, /proc/oplusVersion)"
+	depends on QCOM_SMEM
+	default n
+	help
+	  Exposes /proc/oppoVersion/* and /proc/oplusVersion/* from SMEM_PROJECT
+	  (135) for OPPO/Realme vendor HALs (sensors, camera, telephony, etc.).
