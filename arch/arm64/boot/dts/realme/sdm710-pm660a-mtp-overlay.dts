@@ -16,6 +16,31 @@
 #include "../qcom/sdm670-audio-overlay.dtsi"
 #include "dsi-panel_rm19651samsung_ams641rw01_1080_2340.dtsi"
 
+/* Use the stock device path labeled for the RMX1921 vibrator HAL. */
+&pm660_haptics {
+	status = "disabled";
+};
+
+&pm660_1 {
+	qcom,haptics@c000 {
+		reg = <0xc000 0x100>;
+		interrupts = <0x1 0xc0 0x0 IRQ_TYPE_EDGE_BOTH>,
+			     <0x1 0xc0 0x1 IRQ_TYPE_EDGE_BOTH>;
+		interrupt-names = "hap-sc-irq", "hap-play-irq";
+		compatible = "qcom,qpnp-haptics";
+		qcom,pmic-revid = <&pm660_revid>;
+		qcom,pmic-misc = <&pm660_misc>;
+		qcom,misc-clk-trim-error-reg = <0xf3>;
+		qcom,actuator-type = <1>;
+		qcom,play-mode = "direct";
+		qcom,vmax-mv = <3000>;
+		qcom,ilim-ma = <800>;
+		qcom,sc-dbc-cycles = <8>;
+		qcom,wave-play-rate-us = <6667>;
+		qcom,en-brake;
+	};
+};
+
 /* PM660A AMOLED configuration */
 &pm660l_wled {
 	status = "disabled";
