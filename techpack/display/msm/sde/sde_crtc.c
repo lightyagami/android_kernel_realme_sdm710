@@ -4761,6 +4761,7 @@ static void sde_crtc_onscreenfinger_atomic_check(struct drm_crtc_state *state,
 	struct sde_hw_dim_layer *dim_layer;
 	int i, zpos = INT_MAX, max_stage = 0, alpha;
 	int fp_index = -1, fppressed_index = -1, aod_index = -1;
+	bool use_exclusive_fod = false;
 
 	cstate->fingerprint_dim_layer = NULL;
 
@@ -4795,18 +4796,9 @@ static void sde_crtc_onscreenfinger_atomic_check(struct drm_crtc_state *state,
 		zpos = pstates[fp_index].stage;
 
 	if (zpos == INT_MAX) {
-		if (!oppo_fod_hbm_active()) {
-			/* DC dimming: dim all planes uniformly */
-			zpos = max_stage + 1;
-		} else {
-			/*
-			 * FOD HBM without PLANE_CUST: place dim layer directly
-			 * below the topmost plane (UdfpsControllerOverlay).
-			 */
-			if (cnt < 2)
-				return;
-			zpos = max_stage;
-		}
+		zpos = max_stage + 1;
+		if (oppo_fod_hbm_active())
+			use_exclusive_fod = true;
 	}
 
 	if ((max_stage + 1) >= (SDE_STAGE_MAX - SDE_STAGE_0))
@@ -4821,12 +4813,25 @@ static void sde_crtc_onscreenfinger_atomic_check(struct drm_crtc_state *state,
 	}
 
 	dim_layer = &cstate->dim_layer[cstate->num_dim_layers];
-	dim_layer->flags = SDE_DRM_DIM_LAYER_INCLUSIVE;
 	dim_layer->stage = zpos + SDE_STAGE_0;
-	dim_layer->rect.x = 0;
-	dim_layer->rect.y = 0;
-	dim_layer->rect.w = mode->hdisplay;
-	dim_layer->rect.h = mode->vdisplay;
+	if (use_exclusive_fod && mode->hdisplay == 1080 && mode->vdisplay == 2340) {
+		/*
+		 * Dim everything outside the RMX1921 optical FOD sensor window
+		 * (centered at 540, 2050) so FOD stays at full HBM even under
+		 * single-plane GPU composition (cnt == 1).
+		 */
+		dim_layer->flags = SDE_DRM_DIM_LAYER_EXCLUSIVE;
+		dim_layer->rect.x = 455;
+		dim_layer->rect.y = 1965;
+		dim_layer->rect.w = 170;
+		dim_layer->rect.h = 170;
+	} else {
+		dim_layer->flags = SDE_DRM_DIM_LAYER_INCLUSIVE;
+		dim_layer->rect.x = 0;
+		dim_layer->rect.y = 0;
+		dim_layer->rect.w = mode->hdisplay;
+		dim_layer->rect.h = mode->vdisplay;
+	}
 	dim_layer->color_fill = (struct sde_mdss_color) { 0, 0, 0, alpha };
 	cstate->fingerprint_dim_layer = dim_layer;
 }
